@@ -17,14 +17,17 @@ jobs:
     # Forks never had a preview deployed (secrets aren't exposed to PRs
     # from forks), so there's nothing to clean up.
     if: github.event.pull_request.head.repo.full_name == github.repository
+    # The preview token, as in deploy.yml's preview-deploy job
+    environment: preview
     permissions:
       contents: read
       pull-requests: write
     steps:
       # The delete script and wrangler.toml (which names the Worker) come from
-      # the commit this workflow runs from, so they always match it.
+      # the PR's base commit, so the PR can't change what runs with the token.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
@@ -38,7 +41,7 @@ jobs:
       - name: Delete preview
         id: delete
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PREVIEW_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # Masks the token owner's email, which wrangler prints after an
           # authentication error.

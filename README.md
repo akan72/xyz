@@ -244,7 +244,11 @@ Pushes to `master` deploy via GitHub Actions
 Each PR gets a [Worker Preview](https://developers.cloudflare.com/workers/previews/)
 of the `xyz` Worker, named `pr-<N>`, made with
 `wrangler preview --name pr-<N>`, and CI comments its URL
-(`https://pr-<N>-xyz.<subdomain>.workers.dev`) on the PR. Previews use
+(`https://pr-<N>-xyz.<subdomain>.workers.dev`) on the PR. The PR's code is
+built in a job with no secrets; the job that holds the preview token checks
+out the PR's base commit, takes only the built `dist/` and `build/`, and
+deploys with that commit's `wrangler.toml` minus `[build]`
+(`scripts/preview-config.py`), so it runs none of the PR's code. Previews use
 `wrangler.toml` too: they never get its custom-domain routes, and they
 inherit none of its bindings, so its `[previews]` block declares them again
 (`scripts/test_previews.py` checks it). A preview only gets a URL while
@@ -257,8 +261,13 @@ First-time setup:
 1. Set `bucket_name` in `wrangler.toml` (under `[[r2_buckets]]` and
    `[[previews.r2_buckets]]`) to your R2 bucket.
 2. `wrangler login` (or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
-3. Add repo secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and
-   `CLOUDFLARE_EMAIL` for GitHub Actions. `CLOUDFLARE_EMAIL` is the email of
+3. Create two GitHub environments. `production`, limited to the `master`
+   branch (Deployment branches), holds the `CLOUDFLARE_API_TOKEN` secret that
+   deploys production. `preview` holds `CLOUDFLARE_PREVIEW_API_TOKEN`, a
+   separate token for Worker Previews. Don't keep the production token as a
+   repo secret: a PR can edit the workflows, so any repo secret reaches PR
+   runs, while an environment limited to `master` doesn't. Add repo secrets
+   `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_EMAIL` for GitHub Actions. `CLOUDFLARE_EMAIL` is the email of
    the Cloudflare account that owns the token: wrangler prints it, and the
    Actions logs are public, but GitHub masks a secret in the log of any job
    that uses it. So each step that uses the token gets it too, and stops if

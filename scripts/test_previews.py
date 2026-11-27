@@ -2,6 +2,7 @@
 the [previews] block in wrangler.toml and the two workflows that use them.
 Run: python3 -m unittest discover -s scripts"""
 
+import json
 import re
 import subprocess
 import tempfile
@@ -36,6 +37,17 @@ def steps(path):
         name = re.search(r"^ {6}[- ] name: (.+)$", text, re.M)
         named.append((name.group(1) if name else "", text))
     return named
+
+
+def jobs(path):
+    """Names of the jobs in a workflow."""
+    return re.findall(r"^  ([\w-]+):\s*$", path.read_text().split("\njobs:\n", 1)[1], re.M)
+
+
+def job(path, name):
+    """The text of one job in a workflow, up to the next job."""
+    text = "\n" + path.read_text().split("\njobs:\n", 1)[1]
+    return re.split(r"^  [\w-]+:\s*$", text.split(f"\n  {name}:\n", 1)[1], maxsplit=1, flags=re.M)[0]
 
 
 # What `wrangler preview --json` prints: asset-upload progress, then the JSON.
@@ -191,6 +203,7 @@ class WorkflowTests(unittest.TestCase):
     def test_http_checks_gate_deployment_without_production_credentials(self):
         workflow = DEPLOY.read_text()
         self.assertIn("needs: [rust, site, endpoints]", workflow)
+        self.assertIn("needs: [preview-build]", workflow)
         endpoints = workflow.split("  endpoints:\n", 1)[1].split("  deploy:\n", 1)[0]
         self.assertNotIn("secrets.", endpoints)
         self.assertIn("r2 object put cigawrette-packs/cig-collection/1.jpg", endpoints)
@@ -211,21 +224,20 @@ class WorkflowTests(unittest.TestCase):
         # email (CLOUDFLARE_EMAIL), and scripts/preview-url.sh reads the URL
         # from it
         self.assertIn("set -euo pipefail", preview)
-        self.assertIn('preview --name "pr-${PR_NUMBER}" --json | tee /tmp/preview.log', preview)
+        self.assertIn('preview --config wrangler.preview.json --name "pr-${PR_NUMBER}" --json | tee /tmp/preview.log', preview)
         self.assertIn('URL="$(sh scripts/preview-url.sh /tmp/preview.log)"', preview)
 
     def test_only_the_production_step_runs_wrangler_deploy(self):
         deploys = [name for name, text in steps(DEPLOY) if re.search(r"wrangler\S*\s+deploy\b(?! --dry-run)", text)]
         self.assertEqual(deploys, ["Deploy to production"])
-        production = dict(steps(DEPLOY))["Deploy to production"]
-        self.assertIn("if: github.event_name == 'push'", production)
+        self.assertIn("if: github.event_name == 'push'", job(DEPLOY, "deploy"))
 
     def test_give_every_step_with_the_token_the_email_secret_and_stop_without_it(self):
         # wrangler names the email of the account that owns the token, and
         # GitHub masks a secret only in the log of a job that uses it
         for path in (DEPLOY, CLEANUP):
             for name, text in steps(path):
-                if "secrets.CLOUDFLARE_API_TOKEN" not in text:
+                if not re.search(r"secrets\.CLOUDFLARE_(PREVIEW_)?API_TOKEN\b", text):
                     continue
                 self.assertIn("CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}", text, name)
                 guard = text.find(': "${CLOUDFLARE_EMAIL:?')
@@ -245,6 +257,51 @@ class WorkflowTests(unittest.TestCase):
                 body = re.sub(r"^ {10}", "", block.group(1), flags=re.M) if block else line.group(1)
                 check = subprocess.run(["bash", "-n"], input=body, capture_output=True, text=True)
                 self.assertEqual((check.returncode, check.stderr), (0, ""), f"{path.name}: {name}")
+
+    def test_only_the_production_environment_gets_the_production_token(self):
+        # A PR can edit the workflow, so the production token must be a secret
+        # of the `production` environment, which only master can deploy to
+        for path in (DEPLOY, CLEANUP):
+            for name in jobs(path):
+                text = job(path, name)
+                if "secrets.CLOUDFLARE_API_TOKEN" in text:
+                    self.assertIn("environment: production", text, name)
+                    self.assertIn("if: github.event_name == 'push'", text, name)
+                if "secrets.CLOUDFLARE_PREVIEW_API_TOKEN" in text:
+                    self.assertIn("environment: preview", text, name)
+                self.assertFalse(
+                    "secrets.CLOUDFLARE_API_TOKEN" in text and "secrets.CLOUDFLARE_PREVIEW_API_TOKEN" in text, name
+                )
+
+    def test_build_pr_code_without_secrets(self):
+        build = job(DEPLOY, "preview-build")
+        self.assertNotIn("secrets.", build)
+        self.assertNotIn("environment:", build)
+        self.assertIn("worker-build --release", build)
+        self.assertIn("actions/upload-artifact@", build)
+
+    def test_run_no_pr_code_next_to_the_preview_token(self):
+        # The preview jobs check out the base commit, take only the built
+        # output from the PR, and never run a build or install
+        deploy = job(DEPLOY, "preview-deploy")
+        for path, text in [(DEPLOY, deploy), (CLEANUP, job(CLEANUP, "cleanup"))]:
+            self.assertIn("ref: ${{ github.event.pull_request.base.sha }}", text, path.name)
+            for command in ("npm ci", "npm run", "npm install", "cargo ", "worker-build", "pip "):
+                self.assertNotIn(command, text, f"{path.name}: {command}")
+        self.assertIn("needs: [preview-build]", deploy)
+        self.assertIn("actions/download-artifact@", deploy)
+        self.assertIn("python3 scripts/preview-config.py wrangler.toml", deploy)
+
+    def test_preview_config_drops_the_build_command_and_keeps_the_rest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "wrangler.preview.json"
+            result = run(["python3", "scripts/preview-config.py", "wrangler.toml", str(out)])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            config = json.loads(out.read_text())
+        expected = tomllib.loads((ROOT / "wrangler.toml").read_text())
+        self.assertIn("build", expected)
+        del expected["build"]
+        self.assertEqual(config, expected)
 
     def test_cleanup_deletes_through_the_script(self):
         self.assertIn('sh scripts/delete-preview.sh "${PR_NUMBER}"', dict(steps(CLEANUP))["Delete preview"])

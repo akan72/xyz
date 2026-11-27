@@ -13,3 +13,4 @@ __pycache__/
 src/bin/
 node_modules/
 .astro/
+wrangler.preview.json
