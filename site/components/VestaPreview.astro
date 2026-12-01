@@ -21,9 +21,15 @@ for (const chip of board.querySelectorAll(".chip")) chip.removeAttribute("aria-l
 <figure class="vesta-preview">
     <figcaption>Demo with a real board</figcaption>
     <!-- Silent clip of `vesta` updating a white Vestaboard; plays once near the viewport so it does not compete with embeds above it -->
-    <video class="recording" src="/assets/vesta-board.mp4" poster="/assets/vesta-board.jpg"
+    <video class="recording" src="/assets/vesta-board.mp4" data-poster="/assets/vesta-board.jpg"
         width="1280" height="720" muted loop playsinline preload="none" data-autoplay-visible
         aria-label="A white Vestaboard flipping from blank to six rows of prices"></video>
+    <noscript>
+        <style is:inline>:root:not([data-theme]) .recording[data-autoplay-visible] { display: none; }</style>
+        <video class="recording" src="/assets/vesta-board.mp4" poster="/assets/vesta-board.jpg"
+            width="1280" height="720" muted loop playsinline preload="none" controls
+            aria-label="A white Vestaboard flipping from blank to six rows of prices"></video>
+    </noscript>
 </figure>
 
 <style>
