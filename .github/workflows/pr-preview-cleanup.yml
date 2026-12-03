@@ -23,12 +23,12 @@ jobs:
     steps:
       # The delete script and wrangler.toml (which names the Worker) come from
       # the commit this workflow runs from, so they always match it.
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
 
@@ -50,7 +50,7 @@ jobs:
 
       - name: Update PR comment
         if: always()
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
         env:
           PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
           RESULT: ${{ steps.delete.outcome }}
