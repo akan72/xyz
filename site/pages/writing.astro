@@ -7,6 +7,7 @@ const caseStudies = await getCaseStudies();
 ---
 <Page title="Writing | alexkan.xyz" description="Things I've written.">
     <h1>Writing</h1>
+    <p class="section-subtext">Some of my technical and nontechnical writing</p>
     {posts.length ? (
         <ul>
             {posts.map((post) => (
@@ -23,6 +24,7 @@ const caseStudies = await getCaseStudies();
     {caseStudies.length > 0 && (
         <section class="case-studies">
             <h2>Case Studies</h2>
+            <p class="section-subtext">Interviews that I’ve done</p>
             <ul>
                 {caseStudies.map(({ data }) => (
                     <li>

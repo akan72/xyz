@@ -29,9 +29,9 @@ describe("agent readiness", () => {
         assert.ok(!dist("agent-instructions.md").includes("Streamable HTTP"));
     });
 
-    // The visible pages keep their look; agent-facing prose lives on /about and /privacy
-    test("index.html and contact.html have no added paragraph text", () => {
-        for (const file of ["index.html", "contact.html"]) assert.equal(doc(file).querySelectorAll("main p").length, 0, file);
+    // Agent-facing prose lives on /about and /privacy, not the homepage
+    test("index.html has no added paragraph text", () => {
+        assert.equal(doc("index.html").querySelectorAll("main p").length, 0);
     });
 
     for (const file of ["about.html", "privacy.html"]) {
@@ -85,7 +85,32 @@ describe("agent readiness", () => {
     });
 });
 
+describe("section subtext", () => {
+    for (const [page, heading, copy] of [
+        ["writing", "main > h1", "Some of my technical and nontechnical writing"],
+        ["writing", ".case-studies > h2", "Interviews that I’ve done"],
+        ["contact", "main > h1", "How to reach me!"],
+        ["projects", "main > h1", "Selected personal projects from over the years with demos"],
+    ]) {
+        test(`${page}: ${heading} is followed by subtext in HTML and the Markdown copy includes it`, () => {
+            assert.equal(doc(`${page}.html`).querySelector(`${heading} + p`)?.text, copy);
+            assert.ok(dist(`${page}.md`).split("\n").includes(copy));
+        });
+    }
+});
+
 describe("/contact email reveal", () => {
+    test("lists contact methods in order in HTML and Markdown", () => {
+        const items = doc("contact.html").querySelectorAll("main li");
+        assert.deepEqual(items.map((item) => item.querySelector("a, [data-email-reveal]")?.text), [
+            "Twitter", "LinkedIn", "GitHub", "Reveal Email Address", "PGP",
+        ]);
+        const { html } = markdownToHtml(dist("contact.md"));
+        assert.deepEqual(parse(html).querySelectorAll("li").map((item) => item.text.trim()), [
+            "Twitter", "LinkedIn", "GitHub", "Email — enable JavaScript to reveal the address.", "PGP",
+        ]);
+    });
+
     test("offers a reveal button and keeps the decoded mail link out of initial markup", () => {
         const row = doc("contact.html").querySelector("[data-email-contact]")!;
         assert.equal(row.querySelector("button[data-email-reveal]")?.text, "Reveal Email Address");
