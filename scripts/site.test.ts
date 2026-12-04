@@ -250,6 +250,16 @@ describe("/projects", () => {
         assert.equal(board.querySelectorAll(".tile.chip[aria-label]").length, 0);
     });
 
+    test("the fetched Projects fragment scopes no-JS video hiding to the scripting-disabled root", () => {
+        const fetched = doc("projects.html");
+        const noscript = fetched.querySelector(".vesta-preview noscript")!;
+        const parsedFallback = parse(noscript.innerHTML);
+        const hideStyle = parsedFallback.querySelector("style");
+        assert.ok(hideStyle);
+        assert.match(hideStyle.text, /^:root:not\(\[data-theme\]\)\s+\.recording\[data-autoplay-visible\]/);
+        assert.match(fetched.querySelector("head script")?.text ?? "", /root\.dataset\.theme\s*=\s*theme/);
+    });
+
     test("embeds and offscreen media are configured for fast loading", () => {
         const page = doc("projects.html");
         assert.ok(page.querySelector('link[rel="preconnect"][href="https://pangea.akan72.workers.dev"]'));
@@ -260,8 +270,15 @@ describe("/projects", () => {
         assert.equal(main.querySelector("#cig")?.getAttribute("loading"), "lazy");
         const video = main.querySelector("video.recording");
         assert.equal(video?.getAttribute("preload"), "none");
+        assert.equal(video?.getAttribute("data-poster"), "/assets/vesta-board.jpg");
+        assert.equal(video?.hasAttribute("poster"), false);
+        assert.equal(video?.getAttribute("width"), "1280");
+        assert.equal(video?.getAttribute("height"), "720");
         assert.ok(video?.hasAttribute("data-autoplay-visible"));
         assert.equal(video?.hasAttribute("autoplay"), false);
+        const fallback = main.querySelector(".vesta-preview noscript")?.text ?? "";
+        assert.match(fallback, /:root:not\(\[data-theme\]\)\s+\.recording\[data-autoplay-visible\]\s*\{\s*display:\s*none;\s*\}/);
+        assert.match(fallback, /<video class="recording" src="\/assets\/vesta-board\.mp4" poster="\/assets\/vesta-board\.jpg"[^>]*controls/);
     });
 });
 
