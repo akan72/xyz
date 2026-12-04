@@ -293,13 +293,13 @@ describe("/writing", () => {
         assert.deepEqual(links.sort(), published.map((f) => `/writing/${f.replace(/\.mdx?$/, "")}`).sort());
     });
 
-    test("Case studies links every case study where it was published, newest first", () => {
+    test("Case Studies links every case study where it was published, newest first", () => {
         const studies = readdirSync("site/content/case-studies").filter((f) => f.endsWith(".md")).map((f) => {
             const fm = frontmatter(`site/content/case-studies/${f}`);
             return { url: fm.match(/^url:\s*(\S+)$/m)![1], date: fm.match(/^date:\s*(\S+)$/m)![1] };
         }).sort((a, b) => b.date.localeCompare(a.date));
         const section = doc("writing.html").querySelector("main .case-studies")!;
-        assert.equal(section.querySelector("h2")!.text, "Case studies");
+        assert.equal(section.querySelector("h2")!.text, "Case Studies");
         assert.deepEqual(section.querySelectorAll("li a").map((a) => a.getAttribute("href")), studies.map((s) => s.url));
         assert.deepEqual(section.querySelectorAll("li time").map((t) => t.getAttribute("datetime")), studies.map((s) => s.date));
     });

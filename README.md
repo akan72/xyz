@@ -29,7 +29,7 @@ serves the HTML/images from the edge; an
     `/writing` (`site/pages/writing.astro`) and rendered by
     `site/pages/writing/[slug].astro` with `site/layouts/Post.astro`.
   - `site/content/case-studies/` — one Markdown file per case study, listed
-    under "Case studies" on `/writing`.
+    under "Case Studies" on `/writing`.
   - `site/scripts/page-navigation.js` — changes pages without a reload: the
     header stays put and the outgoing page fades out. Used instead of Astro's
     `<ClientRouter />`, which measured 75-360 ms slower per page change and
@@ -163,7 +163,7 @@ in `site/components/`, then import and use it in the post:
 
     <MyFigure />
 
-Case studies published elsewhere are listed under "Case studies" on
+Case studies published elsewhere are listed under "Case Studies" on
 `/writing`, newest first, each linking out to the original. Add one as a
 Markdown file in `site/content/case-studies/` with only frontmatter:
 

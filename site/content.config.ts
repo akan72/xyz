@@ -54,7 +54,7 @@ const writing = defineCollection({
 });
 
 // One Markdown file per case study in site/content/case-studies/, listed under
-// "Case studies" on /writing and linking out to where it was published. The
+// "Case Studies" on /writing and linking out to where it was published. The
 // frontmatter is the whole entry; leave the body empty.
 const caseStudies = defineCollection({
     loader: glob({ pattern: "*.md", base: "./site/content/case-studies" }),

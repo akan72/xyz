@@ -22,7 +22,7 @@ const caseStudies = await getCaseStudies();
     )}
     {caseStudies.length > 0 && (
         <section class="case-studies">
-            <h2>Case studies</h2>
+            <h2>Case Studies</h2>
             <ul>
                 {caseStudies.map(({ data }) => (
                     <li>
@@ -36,6 +36,7 @@ const caseStudies = await getCaseStudies();
 </Page>
 
 <style>
+    h2 { font-size: 1.2em; margin: 1.5em 0 0.6em; }
     ul { list-style: none; padding: 0; }
     li { display: flex; gap: 16px; margin: 0 0 8px; }
     time, .publisher { color: var(--muted, #666); }
