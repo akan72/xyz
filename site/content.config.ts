@@ -53,4 +53,18 @@ const writing = defineCollection({
     }),
 });
 
-export const collections = { projects, writing };
+// One Markdown file per case study in site/content/case-studies/, listed under
+// "Case studies" on /writing and linking out to where it was published. The
+// frontmatter is the whole entry; leave the body empty.
+const caseStudies = defineCollection({
+    loader: glob({ pattern: "*.md", base: "./site/content/case-studies" }),
+    schema: z.strictObject({
+        title: z.string().trim().min(1),
+        // Who published it, shown after the title
+        publisher: z.string().trim().min(1),
+        url: z.url().startsWith("https://", "use an https:// URL"),
+        date: z.coerce.date(),
+    }),
+});
+
+export const collections = { projects, writing, caseStudies };

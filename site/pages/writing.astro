@@ -1,8 +1,9 @@
 ---
 import Page from "../layouts/Page.astro";
-import { formatDate, getPosts } from "../lib/writing.ts";
+import { formatDate, getCaseStudies, getPosts } from "../lib/writing.ts";
 
 const posts = await getPosts();
+const caseStudies = await getCaseStudies();
 ---
 <Page title="Writing | alexkan.xyz" description="Things I've written.">
     <h1>Writing</h1>
@@ -19,10 +20,24 @@ const posts = await getPosts();
     ) : (
         <p>Nothing yet.</p>
     )}
+    {caseStudies.length > 0 && (
+        <section class="case-studies">
+            <h2>Case studies</h2>
+            <ul>
+                {caseStudies.map(({ data }) => (
+                    <li>
+                        <time datetime={formatDate(data.date)}>{formatDate(data.date)}</time>
+                        <span><a href={data.url} target="_blank">{data.title}</a> <span class="publisher">({data.publisher})</span></span>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    )}
 </Page>
 
 <style>
     ul { list-style: none; padding: 0; }
     li { display: flex; gap: 16px; margin: 0 0 8px; }
-    time { font-variant-numeric: tabular-nums; color: var(--muted, #666); }
+    time, .publisher { color: var(--muted, #666); }
+    time { font-variant-numeric: tabular-nums; flex: none; }
 </style>

@@ -289,8 +289,19 @@ describe("/writing", () => {
     });
 
     test("the index links every published post", () => {
-        const links = doc("writing.html").querySelectorAll("main li a").map((a) => a.getAttribute("href"));
+        const links = doc("writing.html").querySelectorAll("main li a").filter((a) => !a.closest(".case-studies")).map((a) => a.getAttribute("href"));
         assert.deepEqual(links.sort(), published.map((f) => `/writing/${f.replace(/\.mdx?$/, "")}`).sort());
+    });
+
+    test("Case studies links every case study where it was published, newest first", () => {
+        const studies = readdirSync("site/content/case-studies").filter((f) => f.endsWith(".md")).map((f) => {
+            const fm = frontmatter(`site/content/case-studies/${f}`);
+            return { url: fm.match(/^url:\s*(\S+)$/m)![1], date: fm.match(/^date:\s*(\S+)$/m)![1] };
+        }).sort((a, b) => b.date.localeCompare(a.date));
+        const section = doc("writing.html").querySelector("main .case-studies")!;
+        assert.equal(section.querySelector("h2")!.text, "Case studies");
+        assert.deepEqual(section.querySelectorAll("li a").map((a) => a.getAttribute("href")), studies.map((s) => s.url));
+        assert.deepEqual(section.querySelectorAll("li time").map((t) => t.getAttribute("datetime")), studies.map((s) => s.date));
     });
 
     test("the Software Factory post shares its cover as a published article", () => {

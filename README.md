@@ -28,6 +28,8 @@ serves the HTML/images from the edge; an
   - `site/content/writing/` — one Markdown or MDX file per post, listed on
     `/writing` (`site/pages/writing.astro`) and rendered by
     `site/pages/writing/[slug].astro` with `site/layouts/Post.astro`.
+  - `site/content/case-studies/` — one Markdown file per case study, listed
+    under "Case studies" on `/writing`.
   - `site/scripts/page-navigation.js` — changes pages without a reload: the
     header stays put and the outgoing page fades out. Used instead of Astro's
     `<ClientRouter />`, which measured 75-360 ms slower per page change and
@@ -160,6 +162,17 @@ in `site/components/`, then import and use it in the post:
     import MyFigure from "../../components/MyFigure.astro";
 
     <MyFigure />
+
+Case studies published elsewhere are listed under "Case studies" on
+`/writing`, newest first, each linking out to the original. Add one as a
+Markdown file in `site/content/case-studies/` with only frontmatter:
+
+    ---
+    title: Dagster for Crypto Data
+    publisher: Dagster
+    url: https://dagster.io/customers/artemis-case-study
+    date: 2024-07-29
+    ---
 
 Writing is in the header. The `/writing` list changes pages like the others;
 posts load as full pages, so any scripts in them (like an interactive
