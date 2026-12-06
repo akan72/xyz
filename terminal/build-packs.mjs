@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 // DEMO: records which files the VM reads when a visitor tries the shell,
 // Neovim, tmux and git, and packs each set into one download in
-// public/terminal/packs/. v86 fetches a file only when the VM opens it, one
+// public/terminal-assets/packs/. v86 fetches a file only when the VM opens it, one
 // at a time, so Neovim's first start was about 550 requests in a row. The
 // page (site/scripts/terminal.ts) fetches a whole pack the first time the VM
 // asks for any file in it. Run after build-state.mjs: it starts from the
 // saved machine, the same as a visitor.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { V86 } from "v86";
+import { vmOptions } from "./vm-options.ts";
 
-const dir = fileURLToPath(new URL("../public/terminal/", import.meta.url));
+const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
 
 // What a visitor is likely to try, in the order the motd suggests. A file
 // goes in the first pack that reads it.
@@ -37,17 +39,8 @@ const PACKS = [
 ];
 
 const emulator = new V86({
-    wasm_path: dir + "v86.wasm",
-    bios: { url: dir + "seabios.bin" },
-    vga_bios: { url: dir + "vgabios.bin" },
-    memory_size: 512 * 1024 * 1024,
-    vga_memory_size: 2 * 1024 * 1024,
-    virtio_console: { type: "none" },
-    filesystem: { baseurl: dir + "flat/", basefs: dir + "fs.json" },
-    bzimage_initrd_from_filesystem: true,
-    cmdline: "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=mmap modules=virtio_pci tsc=reliable quiet",
+    ...vmOptions(dir),
     initial_state: { url: dir + "state.bin.zst" },
-    autostart: true,
 });
 
 // The same input handling as the page: v86 drops console input that arrives
@@ -109,9 +102,6 @@ const PROMPT = /➜/;
 const command = async (line, until = PROMPT, options) => { press(line + "\r"); await settle(until, options); };
 const nvim = async (file) => {
     await command(`nvim ${file}`, /./);
-    // Mason's failed installs (no network here) each wait for Enter. Only
-    // then: the dotfiles map Enter to add a blank line.
-    for (let i = 0; i < 10 && /Press ENTER/.test(screen()); i++) await command("", /./);
     // Then quit. Escape starts a mapping, and the dotfiles map ":q" to
     // ":wqa" (nvim-tree.lua), so wait out 'timeoutlen' (1 s) after each.
     for (const key of ["\x1b", ":"]) {
@@ -122,6 +112,8 @@ const nvim = async (file) => {
 };
 
 emulator.add_listener("emulator-ready", async () => {
+    const { net, virtio_net } = emulator.v86.cpu.devices;
+    if (net || virtio_net || emulator.network_adapter) throw new Error("The terminal VM has an emulated network device or relay");
     const storage = emulator.fs9p.storage;
     storage.uncache = () => {};
     const load = storage.load_from_server.bind(storage);
@@ -143,6 +135,9 @@ emulator.add_listener("emulator-ready", async () => {
         await pack.run();
         packs.push({ ...pack, files: order.slice(start) });
     }
+    await command('test "$(ls /sys/class/net)" = lo && printf "guest-%s\\n" offline', /guest-offline/);
+    await command('nvim --headless "+lua assert(vim.g.colors_name == \'gruvbox\'); print(\'nvim-\' .. vim.g.colors_name)" +qa', /nvim-gruvbox/);
+    console.log("Guest has only loopback; Neovim loaded the gruvbox configuration");
     emulator.stop();
 
     rmSync(dir + "packs", { recursive: true, force: true });

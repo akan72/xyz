@@ -1,7 +1,7 @@
 # DEMO: the secret scan of the terminal's image (terminal/build.sh). Gitleaks'
 # own rules, minus findings reviewed by hand and found to be example values
 # in third-party files (2026-11-14). Everything else, including the dotfiles
-# and everything assimilate.sh writes, is scanned in full; a new find stops
+# and installed plugin data, is scanned; a new find stops
 # the build.
 [extend]
 useDefault = true

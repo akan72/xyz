@@ -1,0 +1,33 @@
+# Dotfiles terminal
+
+`/terminal` starts a disposable 32-bit Linux VM in the visitor's browser. The
+VM has neither an emulated NIC nor a network relay. The terminal renderer is
+inside an opaque-origin sandboxed iframe; the Worker also applies a Content
+Security Policy allowing downloads only from the public terminal asset path.
+Stopping the terminal or leaving the page discards the guest's writes.
+
+The guest installs a pinned, allowlisted snapshot of Alex's public shell, tmux,
+Git and Neovim configuration with its plugins. No host home directory,
+credentials, SSH config, shell history, or source checkout history enters the
+image. Mason's language-server installs are disabled (no 32-bit builds).
+The build scans the exported filesystem, with no network, before packaging it
+and checks both the guest network interfaces and the Neovim theme while
+replaying the saved VM state.
+
+## Build locally
+
+On Linux with Docker able to run `linux/386` containers, Node 22.18+, Python
+with `zstandard`, `zstd`, curl and unzip:
+
+```sh
+npm ci
+terminal/build.sh
+npm run build
+worker-build --release
+wrangler dev --local
+```
+
+Use the local Worker rather than the Astro server to check the iframe's
+production security headers. CI caches the scanned files by terminal source
+and dependency lockfile and deploys them through Workers Static Assets.
+The generated `public/terminal-assets/` directory is not checked in.

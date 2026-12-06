@@ -43,11 +43,11 @@ class ZstdCompress():
 
     def compress(self, src, dst_path):
         if self.zstd_builtin:
-            with src as src_file, self.zstd_lib.open(dst_path, 'wb', level=19) as dst_file:
+            with src as src_file, self.zstd_lib.open(dst_path, 'wb', level=7) as dst_file:
                 shutil.copyfileobj(src_file, dst_file)
         else:
             with src as src_file, open(dst_path, 'wb') as dst_file:
-                self.zstd_lib.ZstdCompressor(level=19).copy_stream(src_file, dst_file)
+                self.zstd_lib.ZstdCompressor(level=7).copy_stream(src_file, dst_file)
 
 def main():
     logging.basicConfig(format="%(message)s")

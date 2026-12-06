@@ -169,6 +169,20 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      - name: Cache scanned terminal assets
+        id: terminal-assets
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: public/terminal-assets
+          key: terminal-assets-${{ hashFiles('terminal/**', 'package-lock.json') }}
+
+      - name: Build terminal image on cache miss
+        if: steps.terminal-assets.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-zstandard zstd
+          terminal/build.sh
+
       # Production: push to the default branch → create-or-update the Worker
       # at its custom domains. `wrangler deploy` creates the script on first
       # run, so no separate bootstrap is needed. The private producer is

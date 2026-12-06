@@ -19,6 +19,21 @@ const request = (path: string, accept = "*/*", method = "GET", headers = {}) =>
 const mediaType = (response: Response) => response.headers.get("content-type")?.split(";")[0];
 const vary = (response: Response) => assert.ok(response.headers.get("vary")?.toLowerCase().split(/,\s*/).includes("accept"));
 
+test("Terminal frame is sandboxed and can connect only to its public assets", async () => {
+    const response = await request("/terminal-embed");
+    assert.equal(response.status, 200);
+    const csp = response.headers.get("content-security-policy")!.split(";").map(directive => directive.trim());
+    assert.ok(csp.includes("default-src 'none'"));
+    assert.ok(csp.includes("sandbox allow-scripts"));
+    assert.ok(csp.includes("frame-ancestors 'self'"));
+    assert.deepEqual(csp.filter(directive => directive.startsWith("connect-src ")), [`connect-src ${origin}/terminal-assets/`]);
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    const source = await response.text();
+    const modulePath = parse(source).querySelector('script[type="module"]')?.getAttribute("src");
+    assert.ok(modulePath?.startsWith("/_astro/"));
+    assert.equal((await request(modulePath!, "*/*", "GET", { Origin: "null" })).headers.get("access-control-allow-origin"), "*");
+});
+
 test("HTML pages, aliases, and discovery links", async () => {
     for (const page of pages) {
         const response = await request(page.path, "text/html");

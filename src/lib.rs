@@ -113,6 +113,22 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             return Response::redirect_with_status(url.join(&location)?, 301);
         }
     }
+    if path == "/terminal-embed" {
+        let origin = url.origin().ascii_serialization();
+        let headers = res.headers().clone();
+        headers.set(
+            "content-security-policy",
+            &format!(
+                "default-src 'none'; sandbox allow-scripts; frame-ancestors 'self'; \
+                 base-uri 'none'; form-action 'none'; \
+                 script-src {origin}/_astro/ 'wasm-unsafe-eval'; \
+                 style-src {origin}/_astro/ 'unsafe-inline'; \
+                 connect-src {origin}/terminal-assets/; font-src {origin}/terminal-assets/"
+            ),
+        )?;
+        headers.set("referrer-policy", "no-referrer")?;
+        return Ok(res.with_headers(headers));
+    }
     if read_request && res.status_code() == 404 {
         if markdown {
             res = Response::ok(if head { "" } else { NOT_FOUND_MARKDOWN })?.with_status(404);

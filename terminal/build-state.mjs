@@ -1,29 +1,18 @@
 #!/usr/bin/env node
 // DEMO: boots the terminal's VM once (in Node) and saves the booted machine to
-// public/terminal/state.bin.zst, so a visitor's browser restores it instead
-// of booting. Run after terminal/build.sh. The settings must match
-// site/scripts/terminal.ts, or the saved state won't restore.
+// state.bin.zst, so a visitor's browser restores it instead of booting.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { V86 } from "v86";
+import { vmOptions } from "./vm-options.ts";
 
-const dir = fileURLToPath(new URL("../public/terminal/", import.meta.url));
+const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
 const started = Date.now();
 const seconds = () => ((Date.now() - started) / 1000).toFixed(1);
 
-const emulator = new V86({
-    wasm_path: dir + "v86.wasm",
-    bios: { url: dir + "seabios.bin" },
-    vga_bios: { url: dir + "vgabios.bin" },
-    memory_size: 512 * 1024 * 1024,
-    vga_memory_size: 2 * 1024 * 1024,
-    virtio_console: { type: "none" },
-    filesystem: { baseurl: dir + "flat/", basefs: dir + "fs.json" },
-    bzimage_initrd_from_filesystem: true,
-    cmdline: "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=mmap modules=virtio_pci tsc=reliable quiet",
-    autostart: true,
-});
+const emulator = new V86(vmOptions(dir));
 
 let output = "";
 let saving = false;
@@ -39,7 +28,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     const state = new Uint8Array(await emulator.save_state());
     writeFileSync(dir + "state.bin", state);
     execFileSync("zstd", ["-19", "-f", "-q", "--rm", dir + "state.bin"]);
-    console.log(`Saved ${(state.length / 1e6).toFixed(0)} MB state to public/terminal/state.bin.zst`);
+    console.log(`Saved ${(state.length / 1e6).toFixed(0)} MB state to ${dir}state.bin.zst`);
     emulator.destroy();
 });
 

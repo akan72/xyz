@@ -2,8 +2,8 @@
 # visitor's browser (site/pages/terminal.astro). terminal/build.sh builds it.
 #
 # The image is a public download, so everything in it comes from public
-# sources: Debian's and Alpine's packages, the dotfiles repo at a pinned
-# commit, and what assimilate.sh and the Neovim lockfile pin. Nothing is
+# sources: Debian's and Alpine's packages, selected dotfiles at a pinned
+# commit, and their pinned plugins. Nothing is
 # copied from the machine that builds it, so no keys, tokens or logins can
 # end up inside. The base images are pinned by digest, the dotfiles are
 # fetched without their history, and build.sh scans the finished image for
@@ -26,9 +26,7 @@ RUN apk add --no-cache linux-virt mkinitfs \
 FROM docker.io/i386/debian:sid@sha256:f13b640033e33cbd569a0440b1b4adf63f3f0ddb9c4b6accec6d4dafef75fec2
 ENV DEBIAN_FRONTEND=noninteractive
 
-# What the dotfiles use. assimilate.sh downloads x86_64 builds of nvim and
-# delta on Linux, which can't run here, so nvim comes from Debian (the same
-# 0.12.4 it pins) and delta is skipped. busybox is the init.
+# Neovim comes from Debian: upstream's Linux build is x86_64.
 RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends \
         zsh tmux neovim git ripgrep fzf fd-find less curl ca-certificates \
@@ -62,23 +60,9 @@ COPY motd /etc/motd
 
 USER visitor
 WORKDIR /home/visitor
-# Only the pinned commit, like assimilate.sh fetches its plugins: the repo's
-# history (and anything ever committed then removed) stays out of the image
 ARG DOTFILES_SHA
-RUN git init -q dotfiles \
- && git -C dotfiles remote add origin https://github.com/akan72/dotfiles.git \
- && git -C dotfiles fetch -q --depth 1 origin "$DOTFILES_SHA" \
- && git -C dotfiles checkout -q "$DOTFILES_SHA"
-
-# assimilate.sh, unchanged. An existing ~/.cargo skips its rustup install,
-# which would download a whole Rust toolchain. Mason's language servers have
-# no 32-bit builds, so it installs none.
-RUN mkdir .cargo \
- && { ./dotfiles/assimilate.sh > /tmp/assimilate.log 2>&1 || { tail -40 /tmp/assimilate.log; exit 1; }; } \
- && grep -E "^> |WARN" /tmp/assimilate.log; rmdir .cargo
-
-# Neovim starts with the dotfiles here, or the build stops
-RUN nvim --headless +qa
+COPY install-dotfiles.sh /usr/local/bin/install-dotfiles
+RUN bash /usr/local/bin/install-dotfiles "$DOTFILES_SHA"
 
 USER root
-RUN rm -rf /home/visitor/.cache/* /tmp/* /var/cache/apt/*
+RUN rm -rf /home/visitor/.cache /home/visitor/.local/state /tmp/* /var/cache/apt/* /usr/local/bin/install-dotfiles

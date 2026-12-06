@@ -1,39 +1,54 @@
 ---
-// DEMO: my dotfiles, running for real in the visitor's browser. A 32-bit Alpine
-// Linux (built by terminal/build.sh) runs in v86, an x86 emulator compiled to
-// WebAssembly, and ghostty-web draws the terminal. The VM has no network and
-// nothing leaves the tab. The files in public/terminal/ load only on Start.
 import Page from "../layouts/Page.astro";
 ---
 <Page title="Terminal | alexkan.xyz" description="My dotfiles, running on Linux inside your browser tab.">
     <h1>Terminal</h1>
     <p>
-        My <a href="https://github.com/akan72/dotfiles" target="_blank">dotfiles</a>, installed by their own <code>assimilate.sh</code> on a
-        small Linux that runs inside this tab: zsh with oh-my-zsh, tmux, and Neovim with my plugins. It has no network, and nothing you type leaves your browser.
+        Try my <a href="https://github.com/akan72/dotfiles" target="_blank">dotfiles</a> in a small Linux VM
+        running in this tab: zsh with oh-my-zsh, tmux, and Neovim with my plugins. The VM has no network,
+        and what you type stays in your browser. Stop the terminal or leave the page to discard your changes.
     </p>
     <figure class="terminal-figure">
         <div class="bar">
             <button type="button" class="start">Start the terminal</button>
-            <span class="status" role="status">Downloads about 35 MB to start, and more as you open things.</span>
+            <span>Downloads demo files on demand.</span>
         </div>
-        <div class="screen" hidden></div>
         <figcaption>
             Linux in <a href="https://github.com/copy/v86" target="_blank">v86</a>, the terminal by <a href="https://github.com/coder/ghostty-web" target="_blank">ghostty-web</a>.
         </figcaption>
     </figure>
-    <script src="../scripts/terminal.ts"></script>
 </Page>
+
+<script>
+    const figure = document.querySelector(".terminal-figure")!;
+    const button = figure.querySelector("button")!;
+    let frame: HTMLIFrameElement | undefined;
+    function stop() {
+        frame?.remove();
+        frame = undefined;
+        button.textContent = "Start the terminal";
+    }
+    button.addEventListener("click", () => {
+        if (frame) return stop();
+        frame = document.createElement("iframe");
+        frame.title = "Dotfiles terminal";
+        frame.setAttribute("sandbox", "allow-scripts");
+        frame.referrerPolicy = "no-referrer";
+        frame.src = "/terminal-embed";
+        figure.querySelector("figcaption")!.before(frame);
+        button.textContent = "Stop the terminal";
+    });
+    window.addEventListener("pagehide", stop);
+</script>
 
 <style>
     h1 { font-size: 1.5em; }
     .terminal-figure { margin: 1.4em 0; }
     .bar { display: flex; gap: 14px; align-items: baseline; margin-bottom: 8px; font-size: 0.9em; }
     .start { font: inherit; padding: 4px 12px; cursor: pointer; }
-    .start[hidden] { display: none; }
-    .status { color: var(--muted, #666); }
-    .screen { height: 520px; padding: 8px; background: #282828; border-radius: 6px; overflow: hidden; }
-    .screen[hidden] { display: none; }
+    .bar span { color: var(--muted, #666); }
+    .terminal-figure :global(iframe) { display: block; width: 100%; height: 550px; border: 0; border-radius: 6px; background: #282828; }
     figcaption { color: var(--muted, #666); font-size: 0.9em; margin-top: 6px; }
     figcaption a { color: inherit; }
-    @media (max-width: 600px) { .screen { height: 440px; } }
+    @media (max-width: 600px) { .terminal-figure :global(iframe) { height: 470px; } }
 </style>

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="robots" content="noindex">
+        <title>Dotfiles terminal</title>
+    </head>
+    <body>
+        <div class="terminal-figure">
+            <div class="status" role="status">Loading the terminal…</div>
+            <div class="screen" hidden></div>
+        </div>
+        <script src="../scripts/terminal.ts"></script>
+    </body>
+</html>
+
+<style>
+    body { margin: 0; background: #282828; color: #ebdbb2; font: 13px ui-monospace, monospace; }
+    .terminal-figure { box-sizing: border-box; height: 100dvh; display: flex; flex-direction: column; padding: 8px; }
+    .status { padding-bottom: 6px; }
+    .screen { flex: 1; min-height: 0; overflow: hidden; }
+</style>

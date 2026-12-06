@@ -99,12 +99,12 @@ describe("/contact email reveal", () => {
 });
 
 describe("every page", () => {
-    test("covers the site's pages, with only 404 left out of the index", () => {
+    test("covers the site's pages, with the 404 and embedded terminal left out of the index", () => {
         for (const page of ["404.html", "contact.html", "index.html", "projects.html", "writing.html"]) assert.ok(htmlFiles.includes(page), page);
-        assert.deepEqual(htmlFiles.filter((f) => !indexable.includes(f)), ["404.html"]);
+        assert.deepEqual(htmlFiles.filter((f) => !indexable.includes(f)), ["404.html", "terminal-embed.html"]);
     });
 
-    for (const file of htmlFiles) {
+    for (const file of htmlFiles.filter(file => file !== "terminal-embed.html")) {
         test(`${file} sets the theme before paint, inlines its CSS, and shares the header`, () => {
             const page = doc(file);
             const head = page.querySelector("head")!;
@@ -124,6 +124,17 @@ describe("every page", () => {
             assert.deepEqual(current, links.map(([, href]) => href).filter((href) => href === path || (href !== "/" && path.startsWith(`${href}/`))));
         });
     }
+});
+
+test("terminal assets are loaded only on demand and the embed has no site shell", () => {
+    const page = doc("terminal.html");
+    assert.equal(page.querySelector(".terminal-figure button")?.text, "Start the terminal");
+    assert.equal(page.querySelector("iframe"), null);
+    const embed = doc("terminal-embed.html");
+    assert.equal(embed.querySelector("header"), null);
+    assert.equal(embed.querySelectorAll("script").length, 1);
+    assert.equal(embed.querySelector('[role="status"]')?.text, "Loading the terminal…");
+    assert.ok(!existsSync("dist/terminal-embed.md"));
 });
 
 describe("machine-readable files", () => {

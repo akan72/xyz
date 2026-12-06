@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!install-dotfiles.sh
+!inittab
+!motd
+!v86-boot
+!v86-clock

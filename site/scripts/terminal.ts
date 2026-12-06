@@ -1,35 +1,27 @@
-// DEMO: starts the dotfiles VM (site/pages/terminal.astro) when asked. The
-// settings must match terminal/build-state.mjs, which saved the booted
-// machine this restores.
+import { vmOptions } from "../../terminal/vm-options.ts";
+
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
 if (figure) {
-    const start = figure.querySelector<HTMLButtonElement>(".start")!;
     const status = figure.querySelector<HTMLElement>(".status")!;
     const screen = figure.querySelector<HTMLElement>(".screen")!;
-    start.addEventListener("click", () => {
-        start.hidden = true;
-        // Watching the terminal needs no input, so the idle screensaver waits
-        document.documentElement.dataset.screensaver = "paused";
-        run().catch((error) => {
-            status.textContent = `The terminal couldn't start: ${error.message}`;
-            throw error;
-        });
-    }, { once: true });
+    const failed = () => { status.textContent = "The terminal couldn't start. Stop it and try again."; };
+    run().catch(failed);
 
     async function run() {
         const started = performance.now();
         status.textContent = "Loading the emulator…";
-        const files = "/terminal/";
+        const files = "/terminal-assets/";
         // The dotfiles' plugins draw Nerd Font icons; the terminal falls back
         // to this font for them. Loaded before drawing, which measures fonts.
         const symbols = new FontFace("Symbols Nerd Font Mono", `url(${files}SymbolsNerdFontMono-Regular.ttf)`);
-        const [{ V86 }, { init, Terminal, FitAddon }] = await Promise.all([
+        const [{ V86 }, { Ghostty, Terminal, FitAddon }] = await Promise.all([
             import("v86"), import("ghostty-web"), symbols.load().then((font) => document.fonts.add(font)),
         ]);
-        await init();
+        const ghostty = await Ghostty.load(files + "ghostty-vt.wasm");
 
         screen.hidden = false;
         const term = new Terminal({
+            ghostty,
             fontSize: 13,
             fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Symbols Nerd Font Mono", monospace',
             cursorBlink: true,
@@ -48,22 +40,10 @@ if (figure) {
         fit.fit();
 
         const emulator = new V86({
-            wasm_path: files + "v86.wasm",
-            bios: { url: files + "seabios.bin" },
-            vga_bios: { url: files + "vgabios.bin" },
-            memory_size: 512 * 1024 * 1024,
-            vga_memory_size: 2 * 1024 * 1024,
-            virtio_console: { type: "none" },
-            filesystem: { baseurl: files + "flat/", basefs: files + "fs.json" },
-            bzimage_initrd_from_filesystem: true,
-            cmdline: "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=mmap modules=virtio_pci tsc=reliable quiet",
+            ...vmOptions(files),
             initial_state: { url: files + "state.bin.zst" },
-            disable_keyboard: true,
-            disable_mouse: true,
-            disable_speaker: true,
-            autostart: true,
         });
-        (window as any).dotfilesTerminal = { emulator, term };
+        emulator.add_listener("download-error", failed);
 
         const megabytes = (bytes: number) => (bytes / 1e6).toFixed(0);
         emulator.add_listener("download-progress", (event: any) => {
@@ -152,7 +132,7 @@ if (figure) {
 }
 
 // v86's file storage: the VM's root filesystem, fetched a file at a time
-// from public/terminal/flat/ as the VM opens them. Not in v86's types.
+// from public/terminal-assets/flat/ as the VM opens them. Not in v86's types.
 type FileStorage = {
     read(sha256sum: string, offset: number, count: number, fileSize: number): Promise<Uint8Array>;
     cache(sha256sum: string, data: Uint8Array): Promise<void>;

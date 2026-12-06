@@ -7,6 +7,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 
 async function saver() {
   const events = {}, timers = new Map(), overlays = [], browserEvents = {};
+  let terminalRunning = false;
   let next = 0;
   const context = vm.createContext({
     URL, import: undefined, console,
@@ -15,6 +16,7 @@ async function saver() {
     MutationObserver: class { observe() {} },
     document: {
       hidden: false, documentElement: { dataset: { theme: 'light' } },
+      querySelector: selector => terminalRunning && selector === '.terminal-figure iframe' ? {} : null,
       body: { append: el => overlays.push(el) },
       addEventListener: (type, fn) => { events[type] = fn; },
       createElement: () => ({
@@ -31,9 +33,20 @@ async function saver() {
   vm.runInContext(source, context);
   await flush();
   return { events, timers, overlays, browserEvents,
+    setTerminalRunning(running) { terminalRunning = running; },
     idle() { const [id, timer] = [...timers].find(([, timer]) => timer.ms === 5000); timers.delete(id); timer.fn(); },
   };
 }
+
+test('the screensaver stays off while the terminal iframe exists', async () => {
+  const s = await saver();
+  s.setTerminalRunning(true);
+  s.idle();
+  assert.equal(s.overlays[0].hidden, true);
+  s.setTerminalRunning(false);
+  s.idle();
+  assert.equal(s.overlays[0].hidden, false);
+});
 
 test('content navigation starts the same five-second idle period without another overlay', async () => {
   const s = await saver(); const originalTimer = [...s.timers.keys()][0];
