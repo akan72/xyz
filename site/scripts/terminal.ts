@@ -9,13 +9,13 @@ if (figure) {
 
     async function run() {
         const started = performance.now();
-        status.textContent = "Loading the emulator…";
+        status.textContent = "Loading the emulator and VM snapshot…";
         const files = "/terminal-assets/";
         // The dotfiles' plugins draw Nerd Font icons; the terminal falls back
         // to this font for them. Loaded before drawing, which measures fonts.
         const symbols = new FontFace("Symbols Nerd Font Mono", `url(${files}SymbolsNerdFontMono-Regular.ttf)`);
-        const [{ V86 }, { Ghostty, Terminal, FitAddon }] = await Promise.all([
-            import("v86"), import("ghostty-web"), symbols.load().then((font) => document.fonts.add(font)),
+        const [{ V86 }, { Ghostty, Terminal, FitAddon }, state] = await Promise.all([
+            import("v86"), import("ghostty-web"), loadState(files), symbols.load().then((font) => document.fonts.add(font)),
         ]);
         const ghostty = await Ghostty.load(files + "ghostty-vt.wasm");
 
@@ -41,7 +41,7 @@ if (figure) {
 
         const emulator = new V86({
             ...vmOptions(files),
-            initial_state: { url: files + "state.bin.zst" },
+            initial_state: { buffer: state },
         });
         emulator.add_listener("download-error", failed);
 
@@ -129,6 +129,18 @@ if (figure) {
             figure!.dataset.startedMs = String(Math.round(performance.now() - started));
         });
     }
+}
+
+async function loadState(files: string): Promise<ArrayBuffer> {
+    const get = async (path: string) => {
+        const response = await fetch(files + "state/" + path);
+        if (!response.ok) throw new Error(`Snapshot download failed: ${response.status}`);
+        return response;
+    };
+    const count: number = await (await get("count.json")).json();
+    const parts = await Promise.all(Array.from({ length: count }, async (_, index) =>
+        (await get(`part-${String(index).padStart(3, "0")}`)).arrayBuffer()));
+    return new Blob(parts).arrayBuffer();
 }
 
 // v86's file storage: the VM's root filesystem, fetched a file at a time

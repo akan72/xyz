@@ -53,7 +53,7 @@ RUN busybox --list | grep -qx init && ln -sf /usr/bin/busybox /usr/sbin/init && 
 # (over the network, in the browser) to see if it changed; compare only
 # sizes and whole-second mtimes. System-wide, so ~/.gitconfig is untouched.
 RUN printf "%s\n" "export LANG=C.UTF-8" >> /etc/zsh/zshenv \
- && printf "%s\n" "zstyle ':omz:update' mode disabled" >> /etc/zsh/zshrc \
+ && printf "%s\n" "zstyle ':omz:update' mode disabled" 'ZSH_COMPDUMP="$HOME/.zcompdump-demo"' >> /etc/zsh/zshrc \
  && git config --system core.checkStat minimal \
  && git config --system core.trustctime false
 COPY motd /etc/motd
@@ -62,7 +62,7 @@ USER visitor
 WORKDIR /home/visitor
 ARG DOTFILES_SHA
 COPY install-dotfiles.sh /usr/local/bin/install-dotfiles
-RUN bash /usr/local/bin/install-dotfiles "$DOTFILES_SHA"
+RUN bash /usr/local/bin/install-dotfiles "$DOTFILES_SHA" && zsh -lic :
 
 USER root
 RUN rm -rf /home/visitor/.cache /home/visitor/.local/state /tmp/* /var/cache/apt/* /usr/local/bin/install-dotfiles

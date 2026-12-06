@@ -16,8 +16,12 @@ const emulator = new V86(vmOptions(dir));
 
 let output = "";
 let saving = false;
+const decoder = new TextDecoder();
+emulator.add_listener("emulator-ready", () => {
+    emulator.fs9p.storage.uncache = () => {};
+});
 emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
-    output += new TextDecoder().decode(bytes);
+    output += decoder.decode(bytes, { stream: true });
     // robbyrussell's prompt, once zsh has loaded the dotfiles
     if (saving || !output.includes("➜")) return;
     saving = true;

@@ -43,6 +43,11 @@ unzip -q "$WORK/symbols.zip" SymbolsNerdFontMono-Regular.ttf -d "$WORK/assets"
 node build-state.mjs "$WORK/assets"
 node build-packs.mjs "$WORK/assets"
 
+mkdir "$WORK/assets/state"
+split -b 16M -d -a 3 "$WORK/assets/state.bin.zst" "$WORK/assets/state/part-"
+printf '%s\n' "$(find "$WORK/assets/state" -type f | wc -l)" > "$WORK/assets/state/count.json"
+rm "$WORK/assets/state.bin.zst"
+
 if [[ -n "$(find "$WORK/assets" -type f -size +25M -print -quit)" ]] ||
     [[ $(find "$WORK/assets" -type f | wc -l) -gt 19000 ]]; then
     echo "Terminal assets exceed the Cloudflare Workers static assets budget" >&2
