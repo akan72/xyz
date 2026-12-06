@@ -23,6 +23,8 @@ ln -sf dotfiles/bash_profile .bash_profile
 ln -sf dotfiles/shared.sh .shared.sh
 ln -sf dotfiles/zshrc .zshrc
 ln -sf dotfiles/gitconfig .gitconfig
+git config --file .gitconfig.local commit.gpgsign false
+git config --file .gitconfig.local tag.gpgsign false
 ln -sf dotfiles/tmux.conf .tmux.conf
 ln -s ../dotfiles/nvim .config/nvim
 ln -s ../../dotfiles/tmux-powerline/config.sh .config/tmux-powerline/config.sh
@@ -46,4 +48,4 @@ find .local/share/nvim -type d -name .git -prune -exec rm -rf {} +
 
 git init -q dotfiles
 git -C dotfiles add -- "${files[@]}"
-git -C dotfiles -c user.name=Demo -c user.email=demo@example.invalid -c commit.gpgsign=false commit -qm 'Public demo dotfiles'
+git -C dotfiles -c user.name=Demo -c user.email=demo@example.invalid commit -qm 'Public demo dotfiles'
