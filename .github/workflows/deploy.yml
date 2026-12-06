@@ -99,6 +99,10 @@ jobs:
       - name: Verify HTTP endpoints
         run: |
           set -euo pipefail
+          mkdir -p public/terminal-assets/{flat,packs}
+          for file in flat/fixture.bin.zst packs/nvim.bin v86.wasm; do
+            printf 'endpoint test fixture\n' > "public/terminal-assets/$file"
+          done
           worker-build --release
           npm run build
           node /tmp/xyz-wrangler/node_modules/wrangler/bin/wrangler.js r2 object put cigawrette-packs/cig-collection/1.jpg --file public/assets/cig.jpg --local

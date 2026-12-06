@@ -11,8 +11,8 @@ const NOT_FOUND_MARKDOWN: &str = "# Page not found\n\nThe requested resource doe
 const CIG_MIN: u32 = 1;
 const CIG_MAX: u32 = 9996;
 
-// All requests pass through the Worker so missing files as well as pages can
-// return Markdown 404s. Existing assets still come from the ASSETS binding.
+// Site routes pass through the Worker for content negotiation and Markdown
+// 404s. Public bundles and VM files are served directly by the asset router.
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     // Route panics to stack trace via wrangler tail
@@ -106,12 +106,6 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
         req
     };
     let mut res = assets.fetch_request(asset_request).await?;
-    if path.starts_with("/terminal-assets/") {
-        let headers = res.headers().clone();
-        headers.set("access-control-allow-origin", "*")?;
-        headers.set("x-content-type-options", "nosniff")?;
-        return Ok(res.with_headers(headers));
-    }
     // The asset layer sends /about/ and /about.html to /about with a 307. Those
     // never change, so say so: a 301 tells search engines to drop the variant.
     if res.status_code() == 307 {

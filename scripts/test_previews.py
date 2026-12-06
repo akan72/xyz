@@ -149,8 +149,14 @@ class WranglerConfigTests(unittest.TestCase):
         self.assertEqual(self.config["name"], "xyz")
 
     def test_missing_files_can_reach_markdown_error_negotiation(self):
-        self.assertIs(self.config["assets"]["run_worker_first"], True)
+        self.assertIn("/*", self.config["assets"]["run_worker_first"])
         self.assertEqual(self.config["assets"]["not_found_handling"], "404-page")
+
+    def test_terminal_downloads_do_not_invoke_the_worker(self):
+        self.assertCountEqual(
+            self.config["assets"]["run_worker_first"],
+            ["/*", "!/_astro/*", "!/terminal-assets/*"],
+        )
 
     def test_turns_on_preview_urls_but_not_production_on_workers_dev(self):
         # A Worker Preview only gets a URL when the Worker has Preview URLs on;

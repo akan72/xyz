@@ -40,16 +40,21 @@ test("Terminal assets can be read from the opaque frame origin", async () => {
         files.find(file => /^terminal-assets\/flat\/.*\.bin\.zst$/.test(file)),
         files.find(file => file === "terminal-assets/packs/nvim.bin"),
         files.find(file => file === "terminal-assets/v86.wasm"),
-    ].filter(file => file !== undefined);
-    for (const [file, status] of [
-        ...assets.map(file => [file, 200] as const),
-        ["terminal-assets/flat/nonexistent.bin.zst", 404] as const,
-    ]) {
+    ];
+    for (const file of assets) {
+        assert.ok(file, "Build the terminal assets or supply the endpoint test fixtures");
         const response = await request("/" + file, "*/*", "HEAD", { Origin: "null" });
-        assert.equal(response.status, status, file);
+        assert.equal(response.status, 200, file);
         assert.equal(response.headers.get("access-control-allow-origin"), "*", file);
         assert.equal(response.headers.get("x-content-type-options"), "nosniff", file);
     }
+});
+
+test("A missing terminal asset returns the static 404, not the Worker's Markdown 404", async () => {
+    const response = await request("/terminal-assets/flat/nonexistent.bin.zst", "text/markdown");
+    assert.equal(response.status, 404);
+    assert.equal(mediaType(response), "text/html");
+    assert.ok((await response.text()).includes("Not found"));
 });
 
 test("HTML pages, aliases, and discovery links", async () => {
