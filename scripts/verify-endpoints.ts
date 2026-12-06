@@ -37,8 +37,9 @@ test("Terminal frame is sandboxed and can connect only to its public assets", as
 
 test("Terminal assets can be read from the opaque frame origin", async () => {
     const assets = [
-        files.find(file => /^terminal-assets\/flat\/.*\.bin\.zst$/.test(file)),
-        files.find(file => file === "terminal-assets/packs/nvim.bin"),
+        files.find(file => file === "terminal-assets/packs/fs-0.bin"),
+        files.find(file => file === "terminal-assets/packs/nvim-0.bin"),
+        files.find(file => file === "terminal-assets/packs/index.json"),
         files.find(file => file === "terminal-assets/v86.wasm"),
     ];
     for (const file of assets) {
@@ -51,7 +52,7 @@ test("Terminal assets can be read from the opaque frame origin", async () => {
 });
 
 test("A missing terminal asset returns the static 404, not the Worker's Markdown 404", async () => {
-    const response = await request("/terminal-assets/flat/nonexistent.bin.zst", "text/markdown");
+    const response = await request("/terminal-assets/packs/nonexistent.bin", "text/markdown");
     assert.equal(response.status, 404);
     assert.equal(mediaType(response), "text/html");
     assert.ok((await response.text()).includes("Not found"));

@@ -99,8 +99,8 @@ jobs:
       - name: Verify HTTP endpoints
         run: |
           set -euo pipefail
-          mkdir -p public/terminal-assets/{flat,packs}
-          for file in flat/fixture.bin.zst packs/nvim.bin v86.wasm; do
+          mkdir -p public/terminal-assets/packs
+          for file in packs/fs-0.bin packs/nvim-0.bin packs/index.json v86.wasm; do
             printf 'endpoint test fixture\n' > "public/terminal-assets/$file"
           done
           worker-build --release

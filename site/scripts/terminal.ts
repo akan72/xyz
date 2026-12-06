@@ -15,8 +15,10 @@ if (figure) {
         // The dotfiles' plugins draw Nerd Font icons; the terminal falls back
         // to this font for them. Loaded before drawing, which measures fonts.
         const symbols = new FontFace("Symbols Nerd Font Mono", `url(${files}SymbolsNerdFontMono-Regular.ttf)`);
-        const [{ V86 }, { Ghostty, Terminal, FitAddon }, state] = await Promise.all([
-            import("v86"), import("ghostty-web"), loadState(files), symbols.load().then((font) => document.fonts.add(font)),
+        const [{ V86 }, { Ghostty, Terminal, FitAddon }, state, packIndex] = await Promise.all([
+            import("v86"), import("ghostty-web"), loadState(files),
+            fetchAsset(files + "packs/index.json").then((response) => response.json() as Promise<PackIndex>),
+            symbols.load().then((font) => document.fonts.add(font)),
         ]);
         const ghostty = await Ghostty.load(files + "ghostty-vt.wasm");
         const colors = { background: "#282828", foreground: "#ebdbb2" };
@@ -52,6 +54,8 @@ if (figure) {
 
         const emulator = new V86({
             ...vmOptions(files),
+            filesystem: { baseurl: files + "packs/" },
+            bzimage_initrd_from_filesystem: false,
             initial_state: { buffer: state },
         });
         emulator.add_listener("download-error", failed);
@@ -124,22 +128,9 @@ if (figure) {
         });
         term.onResize(({ cols, rows }) => { size = [cols, rows]; pump(); });
 
-        // Which files are in which pack (terminal/build-packs.mjs). Asked for
-        // now, so it's here before the VM reads anything.
-        const packIndex: Promise<Pack[]> = fetch(files + "packs/index.json")
-            .then((response) => (response.ok ? response.json() : []))
-            .catch(() => []);
-
-        let running = "";
         emulator.add_listener("emulator-loaded", () => {
-            const fs9p = (emulator as unknown as { fs9p?: { storage: FileStorage } }).fs9p;
-            if (fs9p) {
-                // v86 drops a file's contents when the VM closes it, so every
-                // reopen (each git command reruns git and libc) downloaded it
-                // again. Keep what's been fetched for the life of the page.
-                fs9p.storage.uncache = () => {};
-                loadPacks(fs9p.storage, files + "packs/", packIndex, (text) => { status.textContent = text ?? running; });
-            }
+            const { fs9p } = emulator as unknown as { fs9p: { storage: FileStorage } };
+            loadPacks(fs9p.storage, files + "packs/", packIndex, failed);
 
             // The saved machine is sitting at a prompt drawn for another
             // terminal: give it this one's size, then have zsh redraw (^L)
@@ -148,110 +139,64 @@ if (figure) {
             fit.observeResize();
             term.focus();
             const seconds = ((performance.now() - started) / 1000).toFixed(1);
-            running = `Running, started in ${seconds} s. It stops when you leave the page.`;
-            status.textContent = running;
+            status.textContent = `Running, started in ${seconds} s. It stops when you leave the page.`;
             figure!.dataset.startedMs = String(Math.round(performance.now() - started));
         });
     }
 }
 
+async function fetchAsset(url: string) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Terminal download failed: " + response.status);
+    return response;
+}
+
 async function loadState(files: string): Promise<ArrayBuffer> {
-    const get = async (path: string) => {
-        const response = await fetch(files + "state/" + path);
-        if (!response.ok) throw new Error(`Snapshot download failed: ${response.status}`);
-        return response;
-    };
+    const get = (name: string) => fetchAsset(files + "state/" + name);
     const count: number = await (await get("count.json")).json();
     const parts = await Promise.all(Array.from({ length: count }, async (_, index) =>
         (await get(`part-${String(index).padStart(3, "0")}`)).arrayBuffer()));
     return new Blob(parts).arrayBuffer();
 }
 
-// v86's file storage: the VM's root filesystem, fetched a file at a time
-// from public/terminal-assets/flat/ as the VM opens them. Not in v86's types.
+// v86's 9p storage looks up a complete file on a cache miss. The asset
+// chunks contain independently zstd-compressed files; inflate only the one it needs.
 type FileStorage = {
-    read(sha256sum: string, offset: number, count: number, fileSize: number): Promise<Uint8Array>;
-    cache(sha256sum: string, data: Uint8Array): Promise<void>;
-    uncache(sha256sum: string): void;
-    zstd_decompress?(fileSize: number, data: Uint8Array): ArrayBuffer;
+    load_from_server(sha: string, size: number): Promise<Uint8Array>;
+    cache(sha: string, data: Uint8Array): Promise<void>;
+    uncache(sha: string): void;
+    zstd_decompress(size: number, compressed: Uint8Array): ArrayBuffer;
 };
-// [file, its size, its length in the pack (compressed)], in the order the VM reads them
-type Pack = { name: string; label: string; files: [string, number, number][] };
+type PackIndex = Record<string, [pack: string, offset: number, length: number]>;
 
-// The VM reads files one at a time, waiting for each, so starting Neovim
-// was about 550 downloads in a row. Instead, the first time the VM asks
-// for a file in a pack, download the whole pack as one stream, and hand
-// over each file as it arrives. If a pack fails, its files load one by
-// one as before.
-function loadPacks(storage: FileStorage, url: string, packIndex: Promise<Pack[]>, show: (text?: string) => void) {
-    const decompress = storage.zstd_decompress?.bind(storage);
-    if (!decompress) return;
-    const packOf = new Map<string, Pack>();
-    packIndex.then((packs) => packs.forEach((pack) => pack.files.forEach(([sha]) => packOf.set(sha, pack))));
-    const arrived = new Map<string, Promise<void>>();
-    const loading = new Map<string, string>();
-
-    const load = (pack: Pack, prefetch = false) => {
-        const handOver = new Map<string, () => void>();
-        for (const [sha] of pack.files) arrived.set(sha, new Promise((resolve) => handOver.set(sha, resolve)));
-        const total = pack.files.reduce((sum, [, , length]) => sum + length, 0);
-        const progress = (bytes: number) => {
-            if (prefetch) return;
-            loading.set(pack.name, `Loading ${pack.label}: ${(bytes / 1e6).toFixed(0)} of ${(total / 1e6).toFixed(0)} MB`);
-            show([...loading.values()].join(", ") + "…");
-        };
-        progress(0);
-        (async () => {
-            const response = await fetch(`${url}${pack.name}.bin`);
-            if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
-            const reader = response.body.getReader();
-            let chunks: Uint8Array[] = [];
-            let buffered = 0;
-            let received = 0;
-            let next = 0;
-            while (next < pack.files.length) {
-                const { done, value } = await reader.read();
-                if (done) throw new Error("the pack ended early");
-                chunks.push(value);
-                buffered += value.length;
-                received += value.length;
-                if (buffered < pack.files[next][2]) continue;
-                // Joined only once the next file is all here, so big files aren't copied chunk by chunk
-                const data = new Uint8Array(buffered);
-                chunks.reduce((at, chunk) => (data.set(chunk, at), at + chunk.length), 0);
-                let at = 0;
-                for (; next < pack.files.length && data.length - at >= pack.files[next][2]; next++) {
-                    const [sha, size, length] = pack.files[next];
-                    const bytes = data.subarray(at, at + length);
-                    await storage.cache(sha, sha.endsWith(".zst") ? new Uint8Array(decompress(size, bytes)) : bytes.slice());
-                    handOver.get(sha)!();
-                    at += length;
-                }
-                chunks = at < data.length ? [data.slice(at)] : [];
-                buffered = data.length - at;
-                progress(received);
-            }
-        })()
-            .catch((error) => console.warn(`The ${pack.name} pack didn't load, so its files load one by one:`, error))
-            .finally(() => {
-                handOver.forEach((resolve) => resolve());
-                if (loading.delete(pack.name)) show(loading.size ? [...loading.values()].join(", ") + "…" : undefined);
-            });
-    };
-
-    packIndex.then((packs) => {
-        const nvim = packs.find((pack) => pack.name === "nvim");
-        if (nvim?.files.length && !arrived.has(nvim.files[0][0])) load(nvim, true);
-    });
-
-    const read = storage.read.bind(storage);
-    storage.read = async (sha, offset, count, fileSize) => {
-        await packIndex;
-        const pack = packOf.get(sha);
-        if (pack) {
-            if (!arrived.has(sha)) load(pack);
-            await arrived.get(sha);
+function loadPacks(storage: FileStorage, url: string, index: PackIndex, failed: () => void) {
+    const packs = new Map<string, Promise<Uint8Array>>();
+    const load = (pack: string) => {
+        let data = packs.get(pack);
+        packs.delete(pack);
+        if (!data) {
+            data = fetchAsset(url + pack).then(async (response) => new Uint8Array(await response.arrayBuffer()));
+            data.catch(() => { if (packs.get(pack) === data) packs.delete(pack); });
         }
-        return read(sha, offset, count, fileSize);
+        packs.set(pack, data);
+        if (packs.size > 3) packs.delete(packs.keys().next().value!);
+        return data;
     };
+
+    // Keep files the VM has read even after close; the chunk cache stays bounded.
+    storage.uncache = () => {};
+    storage.load_from_server = async (sha, size) => {
+        try {
+            const [pack, offset, length] = index[sha];
+            const bytes = (await load(pack)).subarray(offset, offset + length);
+            if (bytes.length !== length) throw new Error("Incomplete terminal file");
+            const data = new Uint8Array(storage.zstd_decompress(size, bytes));
+            await storage.cache(sha, data);
+            return data;
+        } catch (error) {
+            failed();
+            throw error;
+        }
+    };
+    if (Object.values(index).some(([pack]) => pack === "nvim-0.bin")) load("nvim-0.bin").catch(() => {});
 }

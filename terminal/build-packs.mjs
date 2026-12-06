@@ -1,15 +1,12 @@
 #!/usr/bin/env node
 // DEMO: records which files the VM reads when a visitor tries the shell,
 // Neovim, tmux and git, and packs each set into one download in
-// public/terminal-assets/packs/. v86 fetches a file only when the VM opens it, one
-// at a time, so Neovim's first start was about 550 requests in a row. The
-// page (site/scripts/terminal.ts) fetches a whole pack the first time the VM
-// asks for any file in it. Run after build-state.mjs: it starts from the
-// saved machine, the same as a visitor.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// packs/. Run after build-state.mjs, from the same saved machine as a visitor.
+import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { V86 } from "v86";
+import { packFiles } from "./pack-files.mjs";
 import { vmOptions } from "./vm-options.ts";
 
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
@@ -17,15 +14,15 @@ const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new
 // What a visitor is likely to try, in the order the motd suggests. A file
 // goes in the first pack that reads it.
 const PACKS = [
-    { name: "shell", label: "the shell", run: () => command("ls") },
+    { name: "shell", run: () => command("ls") },
     {
-        name: "nvim", label: "Neovim", run: async () => {
+        name: "nvim", run: async () => {
             await nvim("~/dotfiles/README.md");
             await nvim("~/dotfiles/nvim/lua/config/remaps.lua");
         },
     },
     {
-        name: "tmux", label: "tmux", run: async () => {
+        name: "tmux", run: async () => {
             await command("tmux", PROMPT, { drawing: false });
             // The dotfiles' prefix (C-a), then tmux's own prompt
             press("\x01");
@@ -35,7 +32,7 @@ const PACKS = [
             await command("kill-server", /exited/, { drawing: false });
         },
     },
-    { name: "git", label: "git", run: () => command("cd ~/dotfiles && gl && cd", /Public demo dotfiles/) },
+    { name: "git", run: () => command("cd ~/dotfiles && gl && cd", /Public demo dotfiles/) },
 ];
 
 const emulator = new V86({
@@ -111,7 +108,7 @@ emulator.add_listener("emulator-loaded", async () => {
     storage.uncache = () => {};
     const load = storage.load_from_server.bind(storage);
     storage.load_from_server = (sha256sum, fileSize) => {
-        order.push({ sha256sum, fileSize });
+        order.push(sha256sum);
         lastLoad = Date.now();
         return load(sha256sum, fileSize);
     };
@@ -126,7 +123,7 @@ emulator.add_listener("emulator-loaded", async () => {
     for (const pack of PACKS) {
         const start = order.length;
         await pack.run();
-        packs.push({ ...pack, files: order.slice(start) });
+        packs.push({ name: pack.name, files: order.slice(start) });
     }
     await command('test "$(id -un)" = visitor && test "$HOME" = /home/visitor && test -w "$HOME" && printf "guest-%s\\n" visitor', /guest-visitor/);
     await command('test "$(ls /sys/class/net)" = lo && printf "guest-%s\\n" offline', /guest-offline/);
@@ -134,24 +131,8 @@ emulator.add_listener("emulator-loaded", async () => {
     console.log("Guest has only loopback; Neovim loaded the gruvbox configuration");
     emulator.stop();
 
-    rmSync(dir + "packs", { recursive: true, force: true });
     mkdirSync(dir + "packs");
-    const seen = new Set();
-    const index = [];
-    for (const pack of packs) {
-        const files = pack.files.filter(({ sha256sum }) => !seen.has(sha256sum) && seen.add(sha256sum));
-        const parts = files.map(({ sha256sum }) => readFileSync(dir + "flat/" + sha256sum));
-        writeFileSync(`${dir}packs/${pack.name}.bin`, Buffer.concat(parts));
-        index.push({
-            name: pack.name,
-            label: pack.label,
-            // [file, its size, its length in the pack (compressed)], in the order the VM read them
-            files: files.map(({ sha256sum, fileSize }, i) => [sha256sum, fileSize, parts[i].length]),
-        });
-        const bytes = parts.reduce((total, part) => total + part.length, 0);
-        console.log(`${pack.name}: ${files.length} files, ${(bytes / 1e6).toFixed(1)} MB`);
-    }
-    writeFileSync(dir + "packs/index.json", JSON.stringify(index));
+    packFiles(dir + "flat", dir + "packs", packs, JSON.parse(readFileSync(dir + "fs.json", "utf8")).fsroot);
     emulator.destroy();
 });
 

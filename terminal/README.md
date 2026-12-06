@@ -30,4 +30,6 @@ wrangler dev --local
 Use the local Worker rather than the Astro server to check the iframe's
 production security headers. CI caches the scanned files by terminal source
 and dependency lockfile and deploys them through Workers Static Assets.
-The generated `public/terminal-assets/` directory is not checked in.
+The guest filesystem ships in static chunks, with one copy of each file and
+separate chunks for the most-used tools. The generated
+`public/terminal-assets/` directory is not checked in.

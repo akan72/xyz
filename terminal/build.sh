@@ -30,8 +30,19 @@ docker run --rm --network none -v "$WORK/rootfs.tar:/rootfs.tar:ro" -v "$PWD/git
     '
 
 mkdir -p "$WORK/assets/flat"
-python3 v86-tools/fs2json.py --zstd --out "$WORK/assets/fs.json" "$WORK/rootfs.tar"
-python3 v86-tools/copy-to-sha256.py --zstd "$WORK/rootfs.tar" "$WORK/assets/flat"
+# Use the packers from the same upstream revision as the locked v86 runtime.
+V86_TOOLS=https://raw.githubusercontent.com/copy/v86/315b2b0b758703ef0e6cc7b4088d6068f83f3c20/tools
+for script in fs2json.py copy-to-sha256.py; do
+    curl -fsSL "$V86_TOOLS/$script" -o "$WORK/$script"
+done
+sha256sum -c <<EOF
+546b0ce7d0b172fa855587209318a8d473bce6de23fa327ceeb5b6c115fda23f  $WORK/fs2json.py
+7bfb94736afbb9753b6deea922184eec2f9b205be0214bc5f9866cf990bfa77c  $WORK/copy-to-sha256.py
+EOF
+# Keep the original demo's compression level; upstream level 19 is much slower.
+sed -i 's/level=19/level=7/g' "$WORK/copy-to-sha256.py"
+python3 "$WORK/fs2json.py" --zstd --out "$WORK/assets/fs.json" "$WORK/rootfs.tar"
+python3 "$WORK/copy-to-sha256.py" --zstd "$WORK/rootfs.tar" "$WORK/assets/flat"
 cp ../node_modules/v86/build/v86.wasm ../node_modules/ghostty-web/ghostty-vt.wasm "$WORK/assets/"
 cp v86-bios/seabios.bin v86-bios/vgabios.bin "$WORK/assets/"
 
@@ -43,6 +54,7 @@ unzip -q "$WORK/symbols.zip" SymbolsNerdFontMono-Regular.ttf -d "$WORK/assets"
 
 node build-state.mjs "$WORK/assets"
 node build-packs.mjs "$WORK/assets"
+rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json"
 
 mkdir "$WORK/assets/state"
 split -b 16M -d -a 3 "$WORK/assets/state.bin.zst" "$WORK/assets/state/part-"
@@ -50,10 +62,11 @@ printf '%s\n' "$(find "$WORK/assets/state" -type f | wc -l)" > "$WORK/assets/sta
 rm "$WORK/assets/state.bin.zst"
 
 if [[ -n "$(find "$WORK/assets" -type f -size +25M -print -quit)" ]] ||
-    [[ $(find "$WORK/assets" -type f | wc -l) -gt 19000 ]]; then
+    [[ $(find "$WORK/assets" -type f | wc -l) -gt 256 ]]; then
     echo "Terminal assets exceed the Cloudflare Workers static assets budget" >&2
     exit 1
 fi
 rm -rf "$OUT"
 mv "$WORK/assets" "$OUT"
+echo "$(find "$OUT" -type f | wc -l) terminal assets"
 du -sh "$OUT"
