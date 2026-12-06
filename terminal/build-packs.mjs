@@ -95,10 +95,11 @@ emulator.add_listener("emulator-loaded", async () => {
     const panes = Array.from(reported.matchAll(/^(\d+):(\d+):(\d+):([01]):([^\n]*)$/gm),
         ([, y, x, rows, active, command]) => ({ y: +y, x: +x, rows: +rows, active: active === "1", command }));
     const guide = panes.find(pane => !pane.x && !pane.y && !pane.active && pane.command === "nvim");
-    const lower = panes.find(pane => !pane.x && pane.y && !pane.active && pane.command === "zsh");
-    const shell = panes.find(pane => pane.x && !pane.y && pane.active);
-    if (panes.length !== 3 || !guide || !lower || !shell || lower.y !== guide.rows + 1 ||
-        shell.rows !== guide.rows + lower.rows + 1 || Math.abs(guide.rows - lower.rows) > 1) {
+    const upper = panes.find(pane => pane.x && !pane.y && pane.active);
+    const lower = panes.find(pane => pane.x && pane.y && !pane.active && pane.command === "zsh");
+    if (panes.length !== 3 || !guide || !upper || !lower || upper.x !== lower.x ||
+        lower.y !== upper.rows + 1 || guide.rows !== upper.rows + lower.rows + 1 ||
+        Math.abs(upper.rows - lower.rows) > 1) {
         throw new Error(`Unexpected restored pane layout: ${JSON.stringify(reported)}`);
     }
     order.length = 0;
@@ -112,7 +113,7 @@ emulator.add_listener("emulator-loaded", async () => {
     await command('test "$(id -un)" = visitor && test "$HOME" = /home/visitor && test -w "$HOME" && printf "guest-%s\\n" visitor', /guest-visitor/);
     await command('test "$(ls /sys/class/net)" = lo && printf "guest-%s\\n" offline', /guest-offline/);
     await command('nvim --headless "+lua assert(vim.g.colors_name == \'gruvbox\'); print(\'nvim-\' .. vim.g.colors_name)" +qa', /nvim-gruvbox/);
-    console.log("Demo restored with equal-height left panes, Neovim above and the full-height right shell focused. Guest has only loopback; Neovim loaded gruvbox.");
+    console.log("Demo restored with full-height Neovim on the left and two equal-height shells on the right, with the upper shell focused. Guest has only loopback; Neovim loaded gruvbox.");
     emulator.stop();
 
     mkdirSync(dir + "packs");

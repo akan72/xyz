@@ -5,8 +5,8 @@ VM has neither an emulated NIC nor a network relay. The terminal renderer is
 inside an opaque-origin sandboxed iframe; the Worker also applies a Content
 Security Policy allowing downloads only from the public terminal asset path.
 Stopping the terminal or leaving the page discards the guest's writes.
-The demo starts in tmux with `~/test.md` open in Neovim at the upper left,
-a shell below it, and a focused, full-height zsh shell on the right.
+The demo starts in tmux with `~/test.md` open in a full-height Neovim pane on
+the left and two equal-height zsh panes on the right. The upper shell is focused.
 
 The guest installs a pinned, allowlisted snapshot of Alex's public shell, tmux,
 Git and Neovim configuration with its plugins. No host home directory,

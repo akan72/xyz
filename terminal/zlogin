@@ -3,7 +3,6 @@ if [[ -o interactive && -z $TMUX && $(tty) == /dev/hvc0 ]]; then
     tmux -f /dev/null new-session -s demo -c "$HOME" \
         'exec nvim -c "autocmd VimEnter * ++once NvimTreeClose" -c "setlocal wrap linebreak" "$HOME/test.md"' \; \
         source-file "$HOME/.tmux.conf" \; \
-        split-window -h -d -c "$HOME" \; \
-        split-window -v -d -c "$HOME" \; \
-        select-pane -R
+        split-window -h -c "$HOME" \; \
+        split-window -v -d -c "$HOME"
 fi
