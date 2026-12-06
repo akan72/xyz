@@ -101,17 +101,10 @@ const settle = async (until, { drawing = true } = {}) => {
 const PROMPT = /➜/;
 const command = async (line, until = PROMPT, options) => { press(line + "\r"); await settle(until, options); };
 const nvim = async (file) => {
-    await command(`nvim ${file}`, /./);
-    // Then quit. Escape starts a mapping, and the dotfiles map ":q" to
-    // ":wqa" (nvim-tree.lua), so wait out 'timeoutlen' (1 s) after each.
-    for (const key of ["\x1b", ":"]) {
-        press(key);
-        await sleep(1500);
-    }
-    await command("qa!");
+    await command(`nvim -c "lua vim.defer_fn(function() vim.cmd('qa!') end, 2000)" ${file}`);
 };
 
-emulator.add_listener("emulator-ready", async () => {
+emulator.add_listener("emulator-loaded", async () => {
     const { net, virtio_net } = emulator.v86.cpu.devices;
     if (net || virtio_net || emulator.network_adapter) throw new Error("The terminal VM has an emulated network device or relay");
     const storage = emulator.fs9p.storage;

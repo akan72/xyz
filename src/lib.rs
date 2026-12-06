@@ -122,6 +122,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
                 "default-src 'none'; sandbox allow-scripts; frame-ancestors 'self'; \
                  base-uri 'none'; form-action 'none'; \
                  script-src {origin}/_astro/ 'wasm-unsafe-eval'; \
+                 worker-src blob:; \
                  style-src {origin}/_astro/ 'unsafe-inline'; \
                  connect-src {origin}/terminal-assets/; font-src {origin}/terminal-assets/"
             ),

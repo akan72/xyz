@@ -107,7 +107,7 @@ if (figure) {
             .catch(() => []);
 
         let running = "";
-        emulator.add_listener("emulator-ready", () => {
+        emulator.add_listener("emulator-loaded", () => {
             const fs9p = (emulator as unknown as { fs9p?: { storage: FileStorage } }).fs9p;
             if (fs9p) {
                 // v86 drops a file's contents when the VM closes it, so every

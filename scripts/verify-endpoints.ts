@@ -26,6 +26,7 @@ test("Terminal frame is sandboxed and can connect only to its public assets", as
     assert.ok(csp.includes("default-src 'none'"));
     assert.ok(csp.includes("sandbox allow-scripts"));
     assert.ok(csp.includes("frame-ancestors 'self'"));
+    assert.ok(csp.includes("worker-src blob:"));
     assert.deepEqual(csp.filter(directive => directive.startsWith("connect-src ")), [`connect-src ${origin}/terminal-assets/`]);
     assert.equal(response.headers.get("referrer-policy"), "no-referrer");
     const source = await response.text();
