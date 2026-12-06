@@ -11,9 +11,17 @@ import { vmOptions } from "./vm-options.ts";
 
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
 
-// What a visitor is likely to try, in the order the motd suggests. A file
-// goes in the first pack that reads it.
+// The first redraw and then what a visitor is likely to try. A file goes
+// in the first pack that reads it.
 const PACKS = [
+    {
+        name: "startup", run: async () => {
+            // Match the browser's first resize and prompt redraw.
+            size = [160, 40];
+            press("\x0c");
+            await settle(PROMPT);
+        },
+    },
     { name: "shell", run: () => command("ls") },
     {
         name: "nvim", run: async () => {
@@ -112,12 +120,6 @@ emulator.add_listener("emulator-loaded", async () => {
         lastLoad = Date.now();
         return load(sha256sum, fileSize);
     };
-
-    // A typical laptop window's size, then the redraw the page asks for
-    size = [160, 40];
-    press("\x0c");
-    await settle(PROMPT);
-    order.length = 0;
 
     const packs = [];
     for (const pack of PACKS) {
