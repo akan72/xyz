@@ -35,7 +35,7 @@ const PACKS = [
             await command("kill-server", /exited/, { drawing: false });
         },
     },
-    { name: "git", label: "git", run: () => command("cd ~/dotfiles && gl && cd") },
+    { name: "git", label: "git", run: () => command("cd ~/dotfiles && gl && cd", /Public demo dotfiles/) },
 ];
 
 const emulator = new V86({
