@@ -1,5 +1,5 @@
 import { vmOptions } from "../../terminal/vm-options.ts";
-import { terminalReplies } from "./terminal-replies.ts";
+import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
 
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
 if (figure) {
@@ -107,24 +107,10 @@ if (figure) {
             input = joined;
             pump();
         };
-        let responses = "";
-        let responseTimer = 0;
-        let bufferedKeys = "";
-        const sendResponseByte = () => {
-            send(responses[0]);
-            responses = responses.slice(1);
-            responseTimer = responses ? window.setTimeout(sendResponseByte, 2) : 0;
-            if (!responses && bufferedKeys) {
-                send(bufferedKeys);
-                bufferedKeys = "";
-            }
-        };
-        const queueResponse = (text: string) => {
-            responses += text;
-            if (!responseTimer) responseTimer = window.setTimeout(sendResponseByte, 10);
-        };
+        // Keep escape sequences intact when the virtio receive buffer becomes available.
+        const inputQueue = terminalResponseQueue(send, flush => window.setTimeout(flush, 10));
         // Ghostty answers DSR (including cursor position) through onData.
-        const reply = terminalReplies(colors, queueResponse);
+        const reply = terminalReplies(colors, inputQueue.reply);
         let writing = false;
         emulator.add_listener("virtio-console0-output-bytes", (bytes: Uint8Array) => {
             reply(bytes);
@@ -133,9 +119,8 @@ if (figure) {
             writing = false;
         });
         term.onData((text) => {
-            if (writing) queueResponse(text);
-            else if (responseTimer) bufferedKeys += text;
-            else send(text);
+            if (writing) inputQueue.reply(text);
+            else inputQueue.key(text);
         });
         term.onResize(({ cols, rows }) => { size = [cols, rows]; pump(); });
 

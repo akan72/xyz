@@ -23,18 +23,26 @@ RUN apk add --no-cache linux-virt mkinitfs \
  && mkinitfs -F "base virtio 9p" "$(cat /usr/share/kernel/virt/kernel.release)" \
  && mkdir /out && cp /boot/vmlinuz-virt /boot/initramfs-virt /out/ && cp -a /lib/modules /out/modules
 
-FROM docker.io/i386/debian:sid@sha256:f13b640033e33cbd569a0440b1b4adf63f3f0ddb9c4b6accec6d4dafef75fec2
-ENV DEBIAN_FRONTEND=noninteractive
+FROM docker.io/i386/debian:sid@sha256:f13b640033e33cbd569a0440b1b4adf63f3f0ddb9c4b6accec6d4dafef75fec2 AS guest-base
 
 # Neovim comes from Debian: upstream's Linux build is x86_64.
-# Borrow the pinned Alpine stage's CA bundle until Debian installs its own.
+# Resolve against the guest's installed packages, but use native apt for downloads.
+FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS guest-packages
+COPY --from=guest-base /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list.d/debian.sources
 RUN --mount=type=bind,from=kernel,source=/etc/ssl/certs/ca-certificates.crt,target=/run/build-ca.pem \
+    --mount=type=bind,from=guest-base,source=/var/lib/dpkg/status,target=/run/guest-dpkg/status \
     sed -i 's|^URIs: http://deb.debian.org/|URIs: https://deb.debian.org/|' /etc/apt/sources.list.d/debian.sources \
- && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem update --error-on=any \
- && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem install -y -qq --no-install-recommends \
+ && rm -f /etc/apt/apt.conf.d/docker-clean \
+ && apt-get -o APT::Architecture=i386 -o Acquire::https::CaInfo=/run/build-ca.pem update --error-on=any \
+ && apt-get -o APT::Architecture=i386 -o Acquire::https::CaInfo=/run/build-ca.pem \
+        -o Dir::State::status=/run/guest-dpkg/status install --download-only -y --no-install-recommends \
         zsh tmux neovim git ripgrep fzf fd-find less curl ca-certificates \
-        busybox kmod login procps ncurses-bin > /dev/null \
- && rm -rf /var/lib/apt/lists/*
+        busybox kmod login procps ncurses-bin
+
+FROM guest-base
+ENV DEBIAN_FRONTEND=noninteractive
+RUN --network=none --mount=type=bind,from=guest-packages,source=/var/cache/apt/archives,target=/debs \
+    dpkg --unpack /debs/*.deb && dpkg --configure -a
 
 COPY --from=kernel /out/vmlinuz-virt /out/initramfs-virt /boot/
 COPY --from=kernel /out/modules /usr/lib/modules
@@ -55,9 +63,7 @@ RUN busybox --list | grep -qx init && ln -sf /usr/bin/busybox /usr/sbin/init && 
 # and no sub-second times, so git would reread every file in a checkout
 # (over the network, in the browser) to see if it changed; compare only
 # sizes and whole-second mtimes. System-wide, so ~/.gitconfig is untouched.
-# The guest already knows the terminal supports truecolor and has a dark
-# background; do not wait for a background probe on the emulated console.
-RUN printf "%s\n" "export LANG=C.UTF-8 COLORTERM=truecolor NVIM_NOTTYFAST=1" >> /etc/zsh/zshenv \
+RUN printf "%s\n" "export LANG=C.UTF-8 COLORTERM=truecolor" >> /etc/zsh/zshenv \
  && printf "%s\n" "zstyle ':omz:update' mode disabled" 'ZSH_COMPDUMP="$HOME/.zcompdump-demo"' 'export GIT_PAGER=cat' >> /etc/zsh/zshrc \
  && git config --system core.checkStat minimal \
  && git config --system core.trustctime false

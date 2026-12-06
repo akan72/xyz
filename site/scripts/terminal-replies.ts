@@ -9,6 +9,26 @@ function hex(text: string) {
     return Array.from(text, char => char.charCodeAt(0).toString(16).padStart(2, "0")).join("");
 }
 
+export function terminalResponseQueue(send: (text: string) => void, schedule: (flush: () => void) => void) {
+    let responses = "";
+    let keys = "";
+    return {
+        reply(text: string) {
+            const pending = responses.length > 0;
+            responses += text;
+            if (!pending) schedule(() => {
+                const batch = responses + keys;
+                responses = keys = "";
+                send(batch);
+            });
+        },
+        key(text: string) {
+            if (responses) keys += text;
+            else send(text);
+        },
+    };
+}
+
 export function terminalReplies(
     colors: { foreground: string; background: string },
     send: (reply: string) => void,

@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { terminalReplies } from "../site/scripts/terminal-replies.ts";
+import { terminalReplies, terminalResponseQueue } from "../site/scripts/terminal-replies.ts";
+
+test("terminal replies are sent in a burst ahead of buffered keys", () => {
+    const writes: string[] = [];
+    const scheduled: (() => void)[] = [];
+    const queue = terminalResponseQueue(text => writes.push(text), flush => scheduled.push(flush));
+    queue.reply("\x1b[?1;2c");
+    queue.key("x");
+    queue.reply("\x1b[0n");
+    assert.equal(scheduled.length, 1);
+    assert.deepEqual(writes, []);
+    scheduled.shift()!();
+    queue.key("y");
+    assert.deepEqual(writes, ["\x1b[?1;2c\x1b[0nx", "y"]);
+});
 
 test("terminal startup queries get serial replies even across output chunks", () => {
     const replies: string[] = [];
