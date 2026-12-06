@@ -128,6 +128,7 @@ emulator.add_listener("emulator-loaded", async () => {
         await pack.run();
         packs.push({ ...pack, files: order.slice(start) });
     }
+    await command('test "$(id -un)" = visitor && test "$HOME" = /home/visitor && test -w "$HOME" && printf "guest-%s\\n" visitor', /guest-visitor/);
     await command('test "$(ls /sys/class/net)" = lo && printf "guest-%s\\n" offline', /guest-offline/);
     await command('nvim --headless "+lua assert(vim.g.colors_name == \'gruvbox\'); print(\'nvim-\' .. vim.g.colors_name)" +qa', /nvim-gruvbox/);
     console.log("Guest has only loopback; Neovim loaded the gruvbox configuration");

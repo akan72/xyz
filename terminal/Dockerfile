@@ -39,6 +39,21 @@ RUN --mount=type=bind,from=kernel,source=/etc/ssl/certs/ca-certificates.crt,targ
         zsh tmux neovim git ripgrep fzf fd-find less curl ca-certificates \
         busybox kmod login procps ncurses-bin
 
+# Git and Neovim's plugin installer use network sockets too.
+FROM --platform=$BUILDPLATFORM docker.io/library/debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e AS dotfiles
+RUN --mount=type=bind,from=kernel,source=/etc/ssl/certs/ca-certificates.crt,target=/run/build-ca.pem \
+    sed -i 's|^URIs: http://deb.debian.org/|URIs: https://deb.debian.org/|' /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem update --error-on=any \
+ && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem install -y --no-install-recommends ca-certificates git neovim \
+ && install -d -m 0700 -o 1000 -g 1000 /home/visitor
+ENV HOME=/home/visitor
+USER 1000:1000
+WORKDIR /home/visitor
+ARG DOTFILES_SHA
+RUN --mount=type=bind,source=install-dotfiles.sh,target=/run/install-dotfiles.sh \
+    bash /run/install-dotfiles.sh "$DOTFILES_SHA" \
+ && rm -rf .cache .local/state
+
 FROM guest-base
 ENV DEBIAN_FRONTEND=noninteractive
 RUN --network=none --mount=type=bind,from=guest-packages,source=/var/cache/apt/archives,target=/debs \
@@ -47,33 +62,36 @@ RUN --network=none --mount=type=bind,from=guest-packages,source=/var/cache/apt/a
 COPY --from=kernel /out/vmlinuz-virt /out/initramfs-virt /boot/
 COPY --from=kernel /out/modules /usr/lib/modules
 
-# The visitor's account. No password: the console logs it in, and there's no
-# network to log in from.
-RUN useradd -m -s /bin/zsh -c Visitor visitor
+# The visitor's password is locked; the console logs in automatically.
+RUN --network=none printf '%s\n' 'visitor:x:1000:1000:Visitor:/home/visitor:/bin/zsh' >> /etc/passwd \
+ && printf '%s\n' 'visitor:x:1000:' >> /etc/group \
+ && printf '%s\n' 'visitor:!::0:99999:7:::' >> /etc/shadow \
+ && install -d -m 0700 -o 1000 -g 1000 /home/visitor \
+ && cp -a /etc/skel/. /home/visitor/ \
+ && chown -R 1000:1000 /home/visitor
 
 # busybox init mounts what's needed, then logs the visitor in on the virtio
 # console (hvc0), which also tells the VM the browser terminal's size.
 # v86-clock keeps the time right after a visitor's browser restores the VM.
 COPY inittab /etc/inittab
 COPY v86-boot v86-clock /etc/
-RUN busybox --list | grep -qx init && ln -sf /usr/bin/busybox /usr/sbin/init && chmod +x /etc/v86-boot /etc/v86-clock
+RUN --network=none busybox --list | grep -qx init && ln -sf /usr/bin/busybox /usr/sbin/init && chmod +x /etc/v86-boot /etc/v86-clock
 
 # UTF-8 for the prompt's arrow, and no network in the VM: don't let
 # oh-my-zsh offer an update it can't fetch. 9p reports other inode numbers
 # and no sub-second times, so git would reread every file in a checkout
 # (over the network, in the browser) to see if it changed; compare only
 # sizes and whole-second mtimes. System-wide, so ~/.gitconfig is untouched.
-RUN printf "%s\n" "export LANG=C.UTF-8 COLORTERM=truecolor" >> /etc/zsh/zshenv \
+RUN --network=none printf "%s\n" "export LANG=C.UTF-8 COLORTERM=truecolor" >> /etc/zsh/zshenv \
  && printf "%s\n" "zstyle ':omz:update' mode disabled" 'ZSH_COMPDUMP="$HOME/.zcompdump-demo"' 'export GIT_PAGER=cat' >> /etc/zsh/zshrc \
  && git config --system core.checkStat minimal \
  && git config --system core.trustctime false
 COPY motd /etc/motd
 
+COPY --from=dotfiles --chown=1000:1000 /home/visitor/ /home/visitor/
 USER visitor
 WORKDIR /home/visitor
-ARG DOTFILES_SHA
-COPY install-dotfiles.sh /usr/local/bin/install-dotfiles
-RUN bash /usr/local/bin/install-dotfiles "$DOTFILES_SHA" && zsh -lic :
+RUN --network=none zsh -lic :
 
 USER root
-RUN rm -rf /home/visitor/.cache /home/visitor/.local/state /tmp/* /var/cache/apt/* /usr/local/bin/install-dotfiles
+RUN --network=none rm -rf /home/visitor/.cache /home/visitor/.local/state /tmp/* /var/cache/apt/*
