@@ -143,7 +143,7 @@ jobs:
       pull-requests: write
     # The Cloudflare secrets go only to the two steps that deploy. The job
     # builds nothing: it deploys the endpoints job's build with wrangler from
-    # package-lock.json, and `npm ci` runs no install scripts (.npmrc), so the
+    # package-lock.json, and `npm ci --ignore-scripts` runs no install scripts, so the
     # token never shares a step with Astro, Cargo or other dependency code.
     env:
       WRANGLER_SEND_METRICS: "false"
@@ -158,8 +158,10 @@ jobs:
           node-version: '22'
           cache: npm
 
+      # --ignore-scripts here as well as in .npmrc, so a branch that drops
+      # .npmrc still runs no install script in the job with the token.
       - name: Install wrangler
-        run: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Download the built Worker
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c

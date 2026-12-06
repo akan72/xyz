@@ -27,10 +27,10 @@ jobs:
           node-version: '22'
           cache: npm
 
-      # wrangler from package-lock.json; .npmrc turns off install scripts, so
-      # no dependency code runs before the step with the token.
+      # wrangler from package-lock.json, with no install scripts, so no
+      # dependency code runs before the step with the token.
       - name: Install wrangler
-        run: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       # scripts/delete-preview.sh deletes the Worker Preview pr-<N>. It exits 0
       # when it was deleted or never existed and fails the job on anything
