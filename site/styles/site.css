@@ -38,6 +38,13 @@ main > :first-child { margin-top: 0; }
 a { color: var(--link, LinkText); }
 a:visited { color: var(--visited, VisitedText); }
 
+.section-subtext {
+    margin-block: 0 1em;
+    color: var(--muted, #666);
+    font-size: 0.95em;
+}
+main :is(h1, h2):has(+ .section-subtext) { margin-bottom: 0.25em; }
+
 /* Buttons: <button class="button">, or a link that should look like one
    (<a class="button">). An outline in the page's colors, in both themes. */
 .button,

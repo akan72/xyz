@@ -32,6 +32,7 @@ const icons: Record<NonNullable<(typeof projects)[number]["icon"]>, string> = { 
         {projects.some((p) => p.media === "pangea-board") && <link rel="preconnect" href="https://pangea.akan72.workers.dev" />}
     </Fragment>
     <h1>Projects</h1>
+    <p class="section-subtext">Selected personal projects from over the years with demos</p>
     <ul>
         {projects.map(({ name, url, comingSoon, Content, media, icon, stack, ...project }) => (
             <li>
