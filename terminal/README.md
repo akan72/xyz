@@ -31,7 +31,7 @@ Use the local Worker rather than the Astro server to check the iframe's
 production security headers. CI caches the scanned files by terminal source
 and dependency lockfile and deploys them through Workers Static Assets.
 The guest filesystem ships in static chunks, with one copy of each file and
-separate chunks for the first prompt redraw and the most-used tools. The VM
+separate chunks for the first interactive prompt and the most-used tools. The VM
 snapshot leaves out freed boot pages; the browser downloads it in parallel
 with the emulator. The generated
 `public/terminal-assets/` directory is not checked in.

@@ -217,5 +217,4 @@ function loadPacks(storage: FileStorage, load: LoadPack, index: PackIndex, faile
             throw error;
         }
     };
-    prefetchPack(load, index, "nvim-0.bin");
 }

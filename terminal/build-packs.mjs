@@ -16,10 +16,11 @@ const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new
 const PACKS = [
     {
         name: "startup", run: async () => {
-            // Match the browser's first resize and prompt redraw.
+            // Match the first resize and prompt redraw, then exercise shell input
+            // without pulling in the files for an external command.
             size = [160, 40];
             press("\x0c");
-            await settle(PROMPT);
+            await command("printf 'shell-%s\\n' ready", /shell-ready/);
         },
     },
     { name: "shell", run: () => command("ls") },
