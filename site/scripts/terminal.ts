@@ -132,8 +132,11 @@ if (figure) {
             const { fs9p } = emulator as unknown as { fs9p: { storage: FileStorage } };
             loadPacks(fs9p.storage, files + "packs/", packIndex, failed);
 
-            // Give the saved tmux session this terminal's size and redraw it
-            // with the dotfiles' prefix (Ctrl+A) followed by r.
+            // The saved tmux client has already set these modes. Its redraw
+            // doesn't resend them to the new browser terminal.
+            term.write("\x1b[?1049h\x1b[?2004h\x1b[?1004h\x1b[?1006h\x1b[?1003h");
+
+            // Resize and redraw with the dotfiles' prefix (Ctrl+A), then r.
             size = [term.cols, term.rows];
             send("\x01r");
             fit.observeResize();
