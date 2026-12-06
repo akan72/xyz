@@ -1,7 +1,7 @@
 if [[ -o interactive && -z $TMUX && $(tty) == /dev/hvc0 ]]; then
     # Create the first window before loading the dotfiles' three-pane session hook.
     tmux -f /dev/null new-session -d -s demo -c "$HOME" \
-        'exec nvim -c "setlocal wrap linebreak" "$HOME/test.md"' \; \
+        'exec nvim -c "autocmd VimEnter * ++once NvimTreeClose" -c "setlocal wrap linebreak" "$HOME/test.md"' \; \
         source-file "$HOME/.tmux.conf" \; \
         split-window -h -c "$HOME" \; \
         attach-session -t demo

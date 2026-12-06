@@ -183,11 +183,14 @@ describe("every page", () => {
     });
 });
 
-test("terminal assets are loaded only on demand and the embed has no site shell", () => {
+test("the terminal mounts from its page script and the embed has no site shell", () => {
     const page = doc("terminal.html");
     assert.equal(page.querySelector(".terminal-figure button")?.text, "Start the terminal");
     assert.equal(page.querySelector(".keyboard-hint")?.text, "Press Escape, then Tab to return to the Stop button.");
     assert.equal(page.querySelector("iframe"), null);
+    for (const file of htmlFiles.filter(file => file !== "terminal.html")) {
+        assert.doesNotMatch(dist(file), /\/terminal-(?:embed|assets\/)/, file);
+    }
     const embed = doc("terminal-embed.html");
     assert.equal(embed.querySelector("header"), null);
     assert.equal(embed.querySelectorAll("script").length, 1);
