@@ -17,7 +17,9 @@ serves the HTML/images from the edge; an
   - `site/layouts/Page.astro` — every page's `<head>`, the shared header
     (`site/components/SiteHeader.astro`) and the scripts every page loads.
     `site/components/ThemeScript.astro` sets the light/dark theme before the
-    page paints.
+    page paints. The favicon is the screensaver's XYZ logo; `data-light-href`
+    and `data-dark-href` on the SVG icon link in `site/layouts/Page.astro`
+    pick the light or dark version to match the page's theme.
   - `site/styles/site.css` — styles every page shares: fonts, colors, the
     page column, page transitions. Each page and component keeps its own
     styles in a scoped `<style>` block; Astro inlines a page's CSS into it.
@@ -26,6 +28,8 @@ serves the HTML/images from the edge; an
   - `site/content/writing/` — one Markdown or MDX file per post, listed on
     `/writing` (`site/pages/writing.astro`) and rendered by
     `site/pages/writing/[slug].astro` with `site/layouts/Post.astro`.
+  - `site/content/case-studies/` — one Markdown file per case study, listed
+    under "Case Studies" on `/writing`.
   - `site/scripts/page-navigation.js` — changes pages without a reload: the
     header stays put and the outgoing page fades out. Used instead of Astro's
     `<ClientRouter />`, which measured 75-360 ms slower per page change and
@@ -107,16 +111,30 @@ sentence or two about it as the body:
 
     What it does. Links like [this one](https://example.com) open in a new tab.
 
-`media: subway-vis` puts the live istheldown figure above the description.
+`media: subway-vis` puts the live istheldown figure under the description.
 `media: mingus-3d` frames the mingus map, with a second tab that frames its SQL
 playground (`site/components/MingusEmbed.astro`). Both share one square box.
-`site/scripts/mingus-tabs.js` adds the SQL frame on the tab's first click, since
-DuckDB and the tables are about 14 MB.
-`media: vesta-demo` embeds Vesta's generated offline board preview and text view.
+`site/scripts/mingus-tabs.js` adds the SQL frame, still hidden, when the tab is
+first hovered or focused, so DuckDB starts before the click. It never loads with
+the page, since DuckDB and the tables are about 14 MB. The frame points at
+`/mingus/sql`, not `sql.html`, which redirects there.
+`media: pangea-board` frames a Pangea board, random-move bots on the Earth map,
+from `pangea.akan72.workers.dev/embed` (`site/components/PangeaEmbed.astro`).
+Nothing on it links to the game, which isn't out yet.
+`comingSoon: true` in place of `url` shows the name without a link and
+"Coming Soon ™️" after the years.
+`media: vesta-demo` embeds Vesta's generated offline board preview and text view,
+followed by a muted recording of a real board (`public/assets/vesta-board.mp4`).
 See [docs/vesta/README.md](docs/vesta/README.md) for regeneration instructions
 and the plan for securely serving refreshed market prices in a future update.
+`media: repo-history` shows this repo at any commit: a slider picks the commit,
+and the file tree sits beside what it changed (`site/components/RepoFigure.astro`,
+drawn with Pierre's [`@pierre/trees`](https://github.com/pierrecomputer/pierre)
+and [`@pierre/diffs`](https://diffs.com)). The build reads the history from git
+(`site/lib/repo-git.ts`) and writes it, with each commit's patch, to
+`/repo/xyz/` (`site/pages/repo/xyz/`), so it needs the full clone.
 `astro build` fails if an entry doesn't match the schema in
-`site/content.config.ts` (https URL, a known kind of years with the start
+`site/content.config.ts` (an https URL or `comingSoon: true`, a known kind of years with the start
 before the end, a non-empty stack), or if two projects share an `order`.
 
 ## Writing
@@ -144,6 +162,17 @@ in `site/components/`, then import and use it in the post:
     import MyFigure from "../../components/MyFigure.astro";
 
     <MyFigure />
+
+Case studies published elsewhere are listed under "Case Studies" on
+`/writing`, newest first, each linking out to the original. Add one as a
+Markdown file in `site/content/case-studies/` with only frontmatter:
+
+    ---
+    title: Dagster for Crypto Data
+    publisher: Dagster
+    url: https://dagster.io/customers/artemis-case-study
+    date: 2024-07-29
+    ---
 
 Writing is in the header. The `/writing` list changes pages like the others;
 posts load as full pages, so any scripts in them (like an interactive
@@ -249,9 +278,12 @@ First-time setup:
    it's missing.
 4. Add your custom domain to Clodufalre.
 
-## Generate Zyn Favicon
+## Generate Favicons
 
-    python scripts/favicon.py
+Renders the favicons and `apple-touch-icon.png` from
+`public/assets/xyz-logo/xyz-currentcolor.svg`:
+
+    uv run scripts/favicon.py
 
 ## Link Previews
 

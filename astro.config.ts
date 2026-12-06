@@ -3,6 +3,7 @@ import mdx from "@astrojs/mdx";
 import { defineConfig } from "astro/config";
 import { defineHastPlugin } from "satteri";
 import agentFiles from "./site/integrations/agent-files.ts";
+import { markdownImages } from "./site/lib/markdown-images.ts";
 
 // Links in Markdown (project descriptions) to other sites open in a new tab,
 // like every other outside link on the site
@@ -40,12 +41,12 @@ export default defineConfig({
             },
         },
     },
-    markdown: { processor: satteri({ hastPlugins: [externalLinksInNewTab] }) },
+    markdown: { processor: satteri({ hastPlugins: [externalLinksInNewTab, markdownImages] }) },
     integrations: [
         mdx(),
         agentFiles({
-            // The mingus Worker answers at alexkan.xyz/mingus/ (its own repository)
-            external: ["/mingus/"],
+            // The mingus Worker serves these pages from its own repository.
+            external: ["/mingus/", "/mingus/sql"],
             // What each page's sitemap date follows besides its .astro file
             sources: (path) =>
                 path === "/projects" ? ["site/content/projects"]

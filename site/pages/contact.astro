@@ -2,14 +2,14 @@
 import Page from "../layouts/Page.astro";
 
 const links = [
-    { label: "GitHub", href: "https://github.com/akan72" },
     { label: "Twitter", href: "https://x.com/0xUltraviolence" },
-    { label: "PGP", href: "/pgp.txt" },
     { label: "LinkedIn", href: "https://www.linkedin.com/in/alexanderkan/" },
+    { label: "GitHub", href: "https://github.com/akan72" },
 ];
 ---
 <Page title="Contact | alexkan.xyz" description="Find Alex Kan's public profiles, PGP key, and email reveal on alexkan.xyz.">
     <h1>Contact</h1>
+    <p class="section-subtext">How to reach me!</p>
     <ul>
         {links.map(({ label, href }) => <li><a href={href} target="_blank">{label}</a></li>)}
         <li data-email-contact data-email-code="bWVAYWxleGthbi54eXo=">
@@ -19,11 +19,17 @@ const links = [
             <span class="email-status" data-email-status role="status"></span>
             <noscript>Email — enable JavaScript to reveal the address.</noscript>
         </li>
+        <li><a href="/pgp.txt" target="_blank">PGP</a></li>
     </ul>
 </Page>
 
 <style>
     h1 { font-size: 1.5em; margin-block: 0.83em; }
+    li > a, .email-control:not([hidden]), [data-email-result] :global(a) {
+        display: inline-block;
+        min-inline-size: 24px;
+        line-height: max(24px, 1.2em);
+    }
     .email-control {
         padding: 0;
         border: 0;

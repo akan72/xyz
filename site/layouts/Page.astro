@@ -2,7 +2,7 @@
 // The shell of every page: <head>, the shared header, and <main>.
 //
 // Slots: "head-scripts" for page scripts that must load before the
-// screensaver (the projects figure's early loaders), "head" for anything else
+// screensaver (the projects transition setup), "head" for anything else
 // in <head>, like JSON-LD.
 import SiteHeader from "../components/SiteHeader.astro";
 import ThemeScript from "../components/ThemeScript.astro";
@@ -24,10 +24,11 @@ const markdownCopy = path === "/" ? "/index.md" : `${path}.md`;
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="icon" href="/assets/favicon.ico" sizes="32x32">
+        <link rel="icon" type="image/svg+xml" href="/assets/favicon-light.svg" data-light-href="/assets/favicon-light.svg" data-dark-href="/assets/favicon-dark.svg">
         <ThemeScript />
         <title>{title}</title>
         {noindex && <meta name="robots" content="noindex">}
-        <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
         {description && <meta name="description" content={description}>}
         {!noindex && (
             <>
@@ -42,6 +43,9 @@ const markdownCopy = path === "/" ? "/index.md" : `${path}.md`;
         <script src="../scripts/email-reveal.ts"></script>
         <script src="../scripts/cig-button.js"></script>
         <script src="../scripts/mingus-tabs.js"></script>
+        <script src="../scripts/lazy-video.js"></script>
+        <script src="../scripts/repo-figure.ts"></script>
+        <script type="speculationrules" is:inline>{"prefetch":[{"where":{"href_matches":"/writing/*"},"eagerness":"moderate"}]}</script>
         <slot name="head" />
     </head>
     <body>

@@ -12,7 +12,10 @@ const projects = defineCollection({
     loader: glob({ pattern: "*.md", base: "./site/content/projects" }),
     schema: z.strictObject({
         name: z.string().trim().min(1),
-        url: z.url().startsWith("https://", "use an https:// URL"),
+        // The name links here. Leave it out only with comingSoon: true.
+        url: z.url().startsWith("https://", "use an https:// URL").optional(),
+        // Not out yet: the name isn't a link, and "Coming Soon ™️" follows the years
+        comingSoon: z.literal(true).optional(),
         // Shown after the link as (2020-Present), (2020-2023) or (2025)
         years: z.discriminatedUnion("kind", [
             z.strictObject({ kind: z.literal("since"), start: year }),
@@ -26,9 +29,11 @@ const projects = defineCollection({
         // Position in the list, smallest first; no two projects may share one
         order: z.number().int(),
         // Project media shown above the description (site/components/)
-        media: z.enum(["subway-vis", "cig-picker", "vesta-demo", "mingus-3d"]).optional(),
+        media: z.enum(["subway-vis", "cig-picker", "vesta-demo", "mingus-3d", "repo-history", "pangea-board"]).optional(),
         // Small logo shown after the years (public/assets/icons/<icon>.svg)
         icon: z.enum(["vim"]).optional(),
+    }).refine((p) => (p.url === undefined) === (p.comingSoon === true), {
+        message: "give a url, or leave it out and set comingSoon: true",
     }),
 });
 
@@ -42,9 +47,24 @@ const writing = defineCollection({
         // One sentence: the page's meta description and its llms.txt entry
         description: z.string().trim().min(1),
         date: z.coerce.date(),
+        cover: z.string().trim().startsWith("/assets/").optional(),
         // Drafts show up in `npm run dev` only; the build leaves them out entirely
         draft: z.boolean().default(false),
     }),
 });
 
-export const collections = { projects, writing };
+// One Markdown file per case study in site/content/case-studies/, listed under
+// "Case Studies" on /writing and linking out to where it was published. The
+// frontmatter is the whole entry; leave the body empty.
+const caseStudies = defineCollection({
+    loader: glob({ pattern: "*.md", base: "./site/content/case-studies" }),
+    schema: z.strictObject({
+        title: z.string().trim().min(1),
+        // Who published it, shown after the title
+        publisher: z.string().trim().min(1),
+        url: z.url().startsWith("https://", "use an https:// URL"),
+        date: z.coerce.date(),
+    }),
+});
+
+export const collections = { projects, writing, caseStudies };

@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, test } from "node:test";
 import { parse } from "node-html-parser";
+import { markdownToHtml } from "satteri";
 import { markdownPath } from "../site/integrations/agent-files.ts";
+import { lastUpdated } from "../site/lib/last-updated.ts";
+import { markdownImages } from "../site/lib/markdown-images.ts";
 
 const SITE_URL = "https://alexkan.xyz";
 const pagePath = (file: string) => (file === "index.html" ? "/" : "/" + file.replace(/\.html$/, ""));
@@ -27,9 +30,9 @@ describe("agent readiness", () => {
         assert.ok(!dist("agent-instructions.md").includes("Streamable HTTP"));
     });
 
-    // The visible pages keep their look; agent-facing prose lives on /about and /privacy
-    test("index.html and contact.html have no added paragraph text", () => {
-        for (const file of ["index.html", "contact.html"]) assert.equal(doc(file).querySelectorAll("main p").length, 0, file);
+    // Agent-facing prose lives on /about and /privacy, not the homepage
+    test("index.html has no added paragraph text", () => {
+        assert.equal(doc("index.html").querySelectorAll("main p").length, 0);
     });
 
     for (const file of ["about.html", "privacy.html"]) {
@@ -83,7 +86,33 @@ describe("agent readiness", () => {
     });
 });
 
+describe("section subtext", () => {
+    for (const [page, heading, copy] of [
+        ["work", "main > h1", "My work"],
+        ["writing", "main > h1", "Some of my technical writing"],
+        ["writing", ".case-studies > h2", "Interviews that I’ve done"],
+        ["contact", "main > h1", "How to reach me!"],
+        ["projects", "main > h1", "Selected personal projects from over the years with demos"],
+    ]) {
+        test(`${page}: ${heading} is followed by subtext in HTML and the Markdown copy includes it`, () => {
+            assert.equal(doc(`${page}.html`).querySelector(`${heading} + p`)?.text, copy);
+            assert.ok(dist(`${page}.md`).split("\n").includes(copy));
+        });
+    }
+});
+
 describe("/contact email reveal", () => {
+    test("lists contact methods in order in HTML and Markdown", () => {
+        const items = doc("contact.html").querySelectorAll("main li");
+        assert.deepEqual(items.map((item) => item.querySelector("a, [data-email-reveal]")?.text), [
+            "Twitter", "LinkedIn", "GitHub", "Reveal Email Address", "PGP",
+        ]);
+        const { html } = markdownToHtml(dist("contact.md"));
+        assert.deepEqual(parse(html).querySelectorAll("li").map((item) => item.text.trim()), [
+            "Twitter", "LinkedIn", "GitHub", "Email — enable JavaScript to reveal the address.", "PGP",
+        ]);
+    });
+
     test("offers a reveal button and keeps the decoded mail link out of initial markup", () => {
         const row = doc("contact.html").querySelector("[data-email-contact]")!;
         assert.equal(row.querySelector("button[data-email-reveal]")?.text, "Reveal Email Address");
@@ -92,16 +121,17 @@ describe("/contact email reveal", () => {
         assert.ok(row.querySelector("noscript")?.text.includes("enable JavaScript"));
     });
 
-    test("the build preserves obfuscation in HTML, JavaScript, and machine-readable copies", () => {
+    test("the build preserves obfuscation in HTML, JavaScript, machine-readable copies and commit patches", () => {
         const files = ["contact.html", "contact.md", "llms-full.txt", ...readdirSync("dist/_astro")
-            .filter(file => file.endsWith(".js")).map(file => `_astro/${file}`)];
+            .filter(file => file.endsWith(".js")).map(file => `_astro/${file}`),
+            ...readdirSync("dist/repo/xyz").map(file => `repo/xyz/${file}`)];
         for (const file of files) assert.ok(!dist(file).includes("me@alexkan.xyz"), `${file} exposes the address`);
     });
 });
 
 describe("every page", () => {
     test("covers the site's pages, with only 404 left out of the index", () => {
-        for (const page of ["404.html", "contact.html", "index.html", "projects.html", "writing.html"]) assert.ok(htmlFiles.includes(page), page);
+        for (const page of ["404.html", "contact.html", "index.html", "projects.html", "work.html", "writing.html"]) assert.ok(htmlFiles.includes(page), page);
         assert.deepEqual(htmlFiles.filter((f) => !indexable.includes(f)), ["404.html"]);
     });
 
@@ -118,13 +148,39 @@ describe("every page", () => {
             const headers = page.querySelectorAll("header");
             assert.equal(headers.length, 1);
             const links = headers[0].querySelectorAll("a").map((a) => [a.text, a.getAttribute("href")]);
-            assert.deepEqual(links, [["Main", "/"], ["Projects", "/projects"], ["Writing", "/writing"], ["Contact", "/contact"]]);
+            assert.deepEqual(links, [["Main", "/"], ["Work", "/work"], ["Projects", "/projects"], ["Writing", "/writing"], ["Contact", "/contact"]]);
             const current = headers[0].querySelectorAll('[aria-current="page"]').map((a) => a.getAttribute("href"));
             // The page's own link is marked (a post marks Writing); 404 has none
             const path = pagePath(file);
             assert.deepEqual(current, links.map(([, href]) => href).filter((href) => href === path || (href !== "/" && path.startsWith(`${href}/`))));
         });
+
+        test(`${file} uses the XYZ logo favicon that follows the theme`, () => {
+            const icons = doc(file).querySelectorAll('head link[rel="icon"]');
+            assert.deepEqual(icons.map((l) => l.getAttribute("href")), ["/assets/favicon.ico", "/assets/favicon-light.svg"]);
+            const svg = icons[1];
+            assert.equal(svg.getAttribute("data-light-href"), "/assets/favicon-light.svg");
+            assert.equal(svg.getAttribute("data-dark-href"), "/assets/favicon-dark.svg");
+            for (const href of icons.map((l) => l.getAttribute("href")!).concat(svg.getAttribute("data-dark-href")!)) assert.ok(existsSync(`dist${href}`), href);
+            // Browsers and crawlers fetch /favicon.ico on their own: same icon
+            assert.ok(readFileSync("dist/favicon.ico").equals(readFileSync("dist/assets/favicon.ico")));
+        });
     }
+
+    test("only the homepage shows the month of the latest commit, at the end of <main>", () => {
+        for (const file of htmlFiles) {
+            const footers = doc(file).querySelectorAll("footer");
+            if (file !== "index.html") {
+                assert.equal(footers.length, 0, file);
+                continue;
+            }
+            assert.equal(footers.length, 1);
+            assert.equal(footers[0].parentNode?.tagName, "MAIN");
+            assert.equal(footers[0].text.trim(), `Last updated ${lastUpdated()}`);
+        }
+        // index.md dates the page in its Source line instead
+        assert.ok(!dist("index.md").includes("Last updated"));
+    });
 });
 
 test("terminal assets are loaded only on demand and the embed has no site shell", () => {
@@ -143,6 +199,13 @@ test("terminal assets are loaded only on demand and the embed has no site shell"
 describe("machine-readable files", () => {
     const sitemap = dist("sitemap.xml");
     const llms = dist("llms.txt");
+
+    test("the sitemap includes the two canonical Mingus pages", () => {
+        assert.deepEqual(sitemap.match(/<loc>https:\/\/alexkan\.xyz\/mingus[^<]*<\/loc>/g), [
+            `<loc>${SITE_URL}/mingus/</loc>`,
+            `<loc>${SITE_URL}/mingus/sql</loc>`,
+        ]);
+    });
 
     for (const file of indexable) {
         const path = pagePath(file);
@@ -176,11 +239,18 @@ describe("/projects", () => {
 
     test("every project shows its years, a description and its stack", () => {
         for (const li of items) {
-            const name = li.querySelector("a")!.text;
+            const name = li.querySelector("a, .name")!.text;
             assert.match(li.querySelector(".years")?.text ?? "", /^\((\d{4})(-(\d{4}|Present))?\)$/, name);
             assert.equal(li.querySelectorAll("p:not([class])").length, 1, name);
             assert.ok(li.querySelector(".meta")?.text.trim(), `${name}: missing its stack line`);
         }
+    });
+
+    test("pangea is coming soon, with no link to the game", () => {
+        const li = items.find((li) => li.querySelector(".name")?.text === "pangea")!;
+        assert.equal(li.querySelector(".soon")?.text, "Coming Soon ™️");
+        assert.equal(li.querySelectorAll("a").length, 0);
+        assert.ok(li.querySelector('iframe[src="https://pangea.akan72.workers.dev/embed"]'));
     });
 
     test("links in descriptions open in a new tab", () => {
@@ -191,9 +261,57 @@ describe("/projects", () => {
     test("the live istheldown figure and its loaders are on the page", () => {
         const html = dist("projects.html");
         for (const id of ["subway-vis-caption", "subway-vis", "subway-map"]) assert.ok(main.querySelector(`#${id}`), id);
-        assert.ok(html.includes("wss://istheldown.com/ws?systems=subway&alerts=subway"));
+        assert.ok(!html.includes("wss://istheldown.com/ws?systems=subway&alerts=subway"));
         assert.ok(html.includes('<script src="/assets/subway-vis.js" defer></script>'));
-        assert.ok(html.includes('<link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/hydra-synth@1.4.0/dist/hydra-synth.js">'));
+        assert.ok(!html.includes('href="https://cdn.jsdelivr.net/npm/hydra-synth@1.4.0/dist/hydra-synth.js"'));
+    });
+
+    // sql.html answers with a redirect to sql, an extra round trip before DuckDB starts
+    test("the mingus SQL tab frames /mingus/sql directly", () => {
+        assert.equal(main.querySelector("#mingus-panel-sql")?.getAttribute("data-src"), "https://alexkan.xyz/mingus/sql?embed");
+        assert.ok(!dist("projects.html").includes("sql.html"));
+    });
+
+    test("the xyz repo figure opens at the Cloudflare migration, with a patch for every commit", () => {
+        const { commits } = JSON.parse(dist("repo/xyz/history.json")) as { commits: { sha: string }[] };
+        const figure = main.querySelector(".repo-figure");
+        const slider = figure?.querySelector(".commit-slider");
+        assert.equal(slider?.getAttribute("max"), String(commits.length - 1));
+        assert.equal(commits[Number(slider?.getAttribute("value"))].sha.slice(0, 7), "157e55a");
+        assert.equal(figure?.querySelector(".commit code")?.text, "157e55a");
+        assert.ok(figure?.querySelector("file-tree-container"), "the tree is rendered at build time");
+        assert.ok(figure?.querySelector('.tree > input[type="search"][aria-label]'));
+        for (const { sha } of commits) assert.ok(existsSync(`dist/repo/xyz/${sha}.patch`), sha);
+    });
+
+    test("the Vestaboard sample is named as a whole, not on individual chips", () => {
+        const board = main.querySelector('.vesta-preview .board[role="img"]')!;
+        assert.ok(board.getAttribute("aria-label")?.includes("BTC"));
+        assert.equal(board.querySelectorAll(".tile.chip[aria-label]").length, 0);
+    });
+
+    test("embeds and offscreen media are configured for fast loading", () => {
+        const page = doc("projects.html");
+        assert.ok(page.querySelector('link[rel="preconnect"][href="https://pangea.akan72.workers.dev"]'));
+        const mapPanel = main.querySelector("#mingus-panel-map");
+        assert.ok(mapPanel?.querySelector(".loading"));
+        assert.equal(mapPanel?.getAttribute("data-src"), "https://alexkan.xyz/mingus/?embed");
+        assert.equal(mapPanel?.querySelector("iframe"), null);
+        assert.equal(main.querySelector("#cig")?.getAttribute("loading"), "lazy");
+        const video = main.querySelector("video.recording");
+        assert.equal(video?.getAttribute("preload"), "none");
+        assert.ok(video?.hasAttribute("data-autoplay-visible"));
+        assert.equal(video?.hasAttribute("autoplay"), false);
+    });
+});
+
+describe("caching headers", () => {
+    test("_headers caches static assets, favicon, and commit patches", () => {
+        const headers = dist("_headers");
+        assert.match(headers, /^\/assets\/\*\n  Cache-Control: public, max-age=86400, stale-while-revalidate=604800$/m);
+        assert.match(headers, /^\/favicon\.ico\n  Cache-Control: public, max-age=86400, stale-while-revalidate=604800$/m);
+        assert.match(headers, /^\/repo\/xyz\/\*\.patch\n  Cache-Control: public, max-age=31536000, immutable$/m);
+        assert.ok(!headers.includes("/repo/xyz/history.json"));
     });
 });
 
@@ -211,8 +329,83 @@ describe("/writing", () => {
     });
 
     test("the index links every published post", () => {
-        const links = doc("writing.html").querySelectorAll("main li a").map((a) => a.getAttribute("href"));
+        const links = doc("writing.html").querySelectorAll("main li a").filter((a) => !a.closest(".case-studies")).map((a) => a.getAttribute("href"));
         assert.deepEqual(links.sort(), published.map((f) => `/writing/${f.replace(/\.mdx?$/, "")}`).sort());
+    });
+
+    test("Case Studies links every case study where it was published, newest first", () => {
+        const studies = readdirSync("site/content/case-studies").filter((f) => f.endsWith(".md")).map((f) => {
+            const fm = frontmatter(`site/content/case-studies/${f}`);
+            return { url: fm.match(/^url:\s*(\S+)$/m)![1], date: fm.match(/^date:\s*(\S+)$/m)![1] };
+        }).sort((a, b) => b.date.localeCompare(a.date));
+        const section = doc("writing.html").querySelector("main .case-studies")!;
+        assert.equal(section.querySelector("h2")!.text, "Case Studies");
+        assert.deepEqual(section.querySelectorAll("li a").map((a) => a.getAttribute("href")), studies.map((s) => s.url));
+        assert.deepEqual(section.querySelectorAll("li time").map((t) => t.getAttribute("datetime")), studies.map((s) => s.date));
+    });
+
+    test("the Software Factory post shares its cover as a published article", () => {
+        const page = doc("writing/workin-at-the-software-factory.html");
+        const imagePath = page.querySelector("article img")!.getAttribute("src")!;
+        assert.ok(existsSync(`dist${imagePath}`), imagePath);
+        const image = SITE_URL + imagePath;
+        const date = page.querySelector("time")!.getAttribute("datetime");
+        assert.equal(page.querySelector('meta[property="og:type"]')?.getAttribute("content"), "article");
+        assert.equal(page.querySelector('meta[property="article:published_time"]')?.getAttribute("content"), date);
+        assert.equal(page.querySelector('meta[property="og:image"]')?.getAttribute("content"), image);
+        assert.equal(page.querySelector('meta[name="twitter:image"]')?.getAttribute("content"), image);
+        const data = JSON.parse(page.querySelector('script[type="application/ld+json"]')!.text);
+        assert.equal(data["@type"], "BlogPosting");
+        assert.equal(data.image, image);
+        assert.equal(data.datePublished, date);
+    });
+
+    test("posts without a cover leave the image to the Worker's default card", () => {
+        const page = doc("writing/gm.html");
+        assert.equal(page.querySelector('meta[property="og:type"]')?.getAttribute("content"), "article");
+        assert.equal(page.querySelector('meta[property="og:image"], meta[name="twitter:image"]'), null);
+        assert.equal(JSON.parse(page.querySelector('script[type="application/ld+json"]')!.text).image, undefined);
+    });
+
+    test("long post images below the cover are lazy-loaded", () => {
+        const images = doc("writing/workin-at-the-software-factory.html").querySelectorAll("article img");
+        assert.ok(images.length > 1);
+        for (const img of images) {
+            assert.equal(img.getAttribute("decoding"), "async");
+            const isCover = img.getAttribute("src")?.endsWith("/cover.jpg");
+            assert.equal(img.getAttribute("loading"), isCover ? undefined : "lazy");
+        }
+    });
+
+    test("the Software Factory post uses sized WebP images and keeps its JPEG cover", () => {
+        const slug = "writing/workin-at-the-software-factory";
+        const markdown = dist(`${slug}.md`);
+        const images = doc(`${slug}.html`).querySelectorAll("article img");
+        for (const [index, img] of images.entries()) {
+            const src = img.getAttribute("src")!;
+            assert.match(src, index === 0 ? /\/cover\.jpg$/ : /\.webp$/);
+            assert.ok(existsSync(`dist${src}`), src);
+            assert.ok(markdown.includes(`](${SITE_URL}${src})`), src);
+            assert.match(img.getAttribute("width") ?? "", /^[1-9]\d*$/, src);
+            assert.match(img.getAttribute("height") ?? "", /^[1-9]\d*$/, src);
+        }
+        const animation = images.find((img) => img.getAttribute("src")?.endsWith("/art-vs-artrange-v6.webp"));
+        assert.equal(animation?.getAttribute("width"), "1200");
+        assert.equal(animation?.getAttribute("height"), "460");
+    });
+
+    test("the Markdown image plugin skips missing files and external URLs when sizing", async () => {
+        const { html } = await markdownToHtml(
+            "![Missing](/missing.png) ![Remote](//example.test/image.png)",
+            { hastPlugins: [markdownImages] },
+        );
+        const images = parse(html).querySelectorAll("img");
+        assert.equal(images.length, 2);
+        for (const img of images) {
+            assert.equal(img.getAttribute("width"), undefined);
+            assert.equal(img.getAttribute("height"), undefined);
+            assert.equal(img.getAttribute("loading"), "lazy");
+        }
     });
 });
 
