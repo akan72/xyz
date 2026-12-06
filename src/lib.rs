@@ -106,6 +106,12 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
         req
     };
     let mut res = assets.fetch_request(asset_request).await?;
+    if path.starts_with("/terminal-assets/") {
+        let headers = res.headers().clone();
+        headers.set("access-control-allow-origin", "*")?;
+        headers.set("x-content-type-options", "nosniff")?;
+        return Ok(res.with_headers(headers));
+    }
     // The asset layer sends /about/ and /about.html to /about with a 307. Those
     // never change, so say so: a 301 tells search engines to drop the variant.
     if res.status_code() == 307 {

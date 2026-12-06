@@ -35,6 +35,23 @@ test("Terminal frame is sandboxed and can connect only to its public assets", as
     assert.equal((await request(modulePath!, "*/*", "GET", { Origin: "null" })).headers.get("access-control-allow-origin"), "*");
 });
 
+test("Terminal assets can be read from the opaque frame origin", async () => {
+    const assets = [
+        files.find(file => /^terminal-assets\/flat\/.*\.bin\.zst$/.test(file)),
+        files.find(file => file === "terminal-assets/packs/nvim.bin"),
+        files.find(file => file === "terminal-assets/v86.wasm"),
+    ].filter(file => file !== undefined);
+    for (const [file, status] of [
+        ...assets.map(file => [file, 200] as const),
+        ["terminal-assets/flat/nonexistent.bin.zst", 404] as const,
+    ]) {
+        const response = await request("/" + file, "*/*", "HEAD", { Origin: "null" });
+        assert.equal(response.status, status, file);
+        assert.equal(response.headers.get("access-control-allow-origin"), "*", file);
+        assert.equal(response.headers.get("x-content-type-options"), "nosniff", file);
+    }
+});
+
 test("HTML pages, aliases, and discovery links", async () => {
     for (const page of pages) {
         const response = await request(page.path, "text/html");

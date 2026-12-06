@@ -4,10 +4,6 @@
 /*
   Strict-Transport-Security: max-age=31536000
 
-/terminal-assets/*
-  Access-Control-Allow-Origin: *
-  X-Content-Type-Options: nosniff
-
 # Astro's bundles: each file name carries a content hash, so a new build gets
 # new URLs and the old ones never change.
 /_astro/*
