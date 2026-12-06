@@ -32,6 +32,6 @@ production security headers. CI caches the scanned files by terminal source
 and dependency lockfile and deploys them through Workers Static Assets.
 The guest filesystem ships in static chunks, with one copy of each file and
 separate chunks for the first interactive prompt and the most-used tools. The VM
-snapshot leaves out freed boot pages; the browser downloads it in parallel
-with the emulator. The generated
-`public/terminal-assets/` directory is not checked in.
+snapshot waits for the shell to run its first command without retaining history
+and leaves out freed boot pages. The browser downloads it in parallel with the
+emulator. The generated `public/terminal-assets/` directory is not checked in.
