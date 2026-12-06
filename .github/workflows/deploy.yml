@@ -126,6 +126,8 @@ jobs:
             dist/
             build/
           if-no-files-found: error
+          # A dotfile from public/ (.well-known/, .assetsignore) must still ship.
+          include-hidden-files: true
           retention-days: 1
 
   deploy:
