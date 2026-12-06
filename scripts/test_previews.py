@@ -274,6 +274,8 @@ class WorkflowTests(unittest.TestCase):
         deploy = workflow.split("  deploy:\n", 1)[1]
         self.assertIn("actions/upload-artifact@", endpoints)
         self.assertIn("actions/download-artifact@", deploy)
+        self.assertIn("path: ${{ runner.temp }}/worker", deploy)
+        self.assertIn('mv "$RUNNER_TEMP/worker/$d" "$d"', deploy)
         for build_step in ("cargo ", "worker-build", "npm run build", "rust-cache", "astro"):
             self.assertNotIn(build_step, deploy)
         self.assertLess(deploy.index("sh scripts/no-build-config.sh"), deploy.index("secrets."))

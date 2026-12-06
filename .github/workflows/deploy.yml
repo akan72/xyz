@@ -163,10 +163,26 @@ jobs:
       - name: Install wrangler
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      # The artifact goes to its own directory and only dist/ and build/ come
+      # out of it, so a tampered artifact can't overwrite node_modules (the
+      # wrangler that gets the token), wrangler.toml or the scripts.
       - name: Download the built Worker
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: worker
+          path: ${{ runner.temp }}/worker
+
+      - name: Take dist/ and build/ from the artifact
+        run: |
+          set -eu
+          for d in dist build; do
+            if [ -L "$RUNNER_TEMP/worker/$d" ] || [ ! -d "$RUNNER_TEMP/worker/$d" ]; then
+              echo "::error::the artifact has no $d/ directory" >&2
+              exit 1
+            fi
+            rm -rf "$d"
+            mv "$RUNNER_TEMP/worker/$d" "$d"
+          done
 
       # wrangler runs the [build] command before it deploys, so the deploy
       # steps use wrangler.prebuilt.toml: wrangler.toml without [build].
