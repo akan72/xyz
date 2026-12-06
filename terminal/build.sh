@@ -12,7 +12,8 @@ cleanup() {
 trap cleanup EXIT
 
 GITLEAKS=ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
-docker build --platform linux/386 --tag xyz-terminal .
+# Package downloads are build-time only; the exported guest has no network.
+docker build --network "${DOCKER_BUILD_NETWORK:-default}" --platform linux/386 --tag xyz-terminal .
 container=$(docker create --platform linux/386 --network none xyz-terminal)
 docker export "$container" -o "$WORK/rootfs.tar"
 tar -f "$WORK/rootfs.tar" --delete .dockerenv || true
