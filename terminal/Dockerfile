@@ -91,7 +91,7 @@ COPY motd /etc/motd
 COPY --from=dotfiles --chown=1000:1000 /home/visitor/ /home/visitor/
 USER visitor
 WORKDIR /home/visitor
-RUN --network=none zsh -lic :
+RUN --network=none chmod 0700 . && zsh -lic :
 
 USER root
 RUN --network=none rm -rf /home/visitor/.cache /home/visitor/.local/state /tmp/* /var/cache/apt/*
