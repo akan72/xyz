@@ -25,6 +25,7 @@ ln -sf dotfiles/zshrc .zshrc
 ln -sf dotfiles/gitconfig .gitconfig
 git config --file .gitconfig.local commit.gpgsign false
 git config --file .gitconfig.local tag.gpgsign false
+git config --file .gitconfig.local interactive.diffFilter cat
 ln -sf dotfiles/tmux.conf .tmux.conf
 ln -s ../dotfiles/nvim .config/nvim
 ln -s ../../dotfiles/tmux-powerline/config.sh .config/tmux-powerline/config.sh
