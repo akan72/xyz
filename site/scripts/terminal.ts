@@ -41,6 +41,13 @@ if (figure) {
         const fit = new FitAddon();
         term.loadAddon(fit);
         term.open(screen);
+        // Ghostty's container paste handler skips bracketed-paste mode.
+        screen.addEventListener("paste", (event) => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const text = event.clipboardData?.getData("text/plain");
+            if (text) term.paste(text);
+        }, { capture: true });
         let escapePressed = false;
         screen.addEventListener("blur", () => { escapePressed = false; });
         term.attachCustomKeyEventHandler((event) => {
