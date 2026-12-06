@@ -1,4 +1,5 @@
 import { vmOptions } from "../../terminal/vm-options.ts";
+import { terminalReplies } from "./terminal-replies.ts";
 
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
 if (figure) {
@@ -18,6 +19,7 @@ if (figure) {
             import("v86"), import("ghostty-web"), loadState(files), symbols.load().then((font) => document.fonts.add(font)),
         ]);
         const ghostty = await Ghostty.load(files + "ghostty-vt.wasm");
+        const colors = { background: "#282828", foreground: "#ebdbb2" };
 
         screen.hidden = false;
         const term = new Terminal({
@@ -27,7 +29,7 @@ if (figure) {
             cursorBlink: true,
             // gruvbox dark, the colorscheme in the dotfiles
             theme: {
-                background: "#282828", foreground: "#ebdbb2", cursor: "#ebdbb2",
+                ...colors, cursor: "#ebdbb2",
                 black: "#282828", red: "#cc241d", green: "#98971a", yellow: "#d79921",
                 blue: "#458588", magenta: "#b16286", cyan: "#689d6a", white: "#a89984",
                 brightBlack: "#928374", brightRed: "#fb4934", brightGreen: "#b8bb26", brightYellow: "#fabd2f",
@@ -105,8 +107,36 @@ if (figure) {
             input = joined;
             pump();
         };
-        emulator.add_listener("virtio-console0-output-bytes", (bytes: Uint8Array) => term.write(bytes));
-        term.onData(send);
+        let responses = "";
+        let responseTimer = 0;
+        let bufferedKeys = "";
+        const sendResponseByte = () => {
+            send(responses[0]);
+            responses = responses.slice(1);
+            responseTimer = responses ? window.setTimeout(sendResponseByte, 2) : 0;
+            if (!responses && bufferedKeys) {
+                send(bufferedKeys);
+                bufferedKeys = "";
+            }
+        };
+        const queueResponse = (text: string) => {
+            responses += text;
+            if (!responseTimer) responseTimer = window.setTimeout(sendResponseByte, 10);
+        };
+        // Ghostty answers DSR (including cursor position) through onData.
+        const reply = terminalReplies(colors, queueResponse);
+        let writing = false;
+        emulator.add_listener("virtio-console0-output-bytes", (bytes: Uint8Array) => {
+            reply(bytes);
+            writing = true;
+            term.write(bytes);
+            writing = false;
+        });
+        term.onData((text) => {
+            if (writing) queueResponse(text);
+            else if (responseTimer) bufferedKeys += text;
+            else send(text);
+        });
         term.onResize(({ cols, rows }) => { size = [cols, rows]; pump(); });
 
         // Which files are in which pack (terminal/build-packs.mjs). Asked for
