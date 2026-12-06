@@ -2,6 +2,7 @@
 the [previews] block in wrangler.toml and the two workflows that use them.
 Run: python3 -m unittest discover -s scripts"""
 
+import json
 import re
 import subprocess
 import tempfile
@@ -211,7 +212,7 @@ class WorkflowTests(unittest.TestCase):
         # email (CLOUDFLARE_EMAIL), and scripts/preview-url.sh reads the URL
         # from it
         self.assertIn("set -euo pipefail", preview)
-        self.assertIn('preview --name "pr-${PR_NUMBER}" --json | tee /tmp/preview.log', preview)
+        self.assertIn('preview --config wrangler.prebuilt.toml --name "pr-${PR_NUMBER}" --json | tee /tmp/preview.log', preview)
         self.assertIn('URL="$(sh scripts/preview-url.sh /tmp/preview.log)"', preview)
 
     def test_only_the_production_step_runs_wrangler_deploy(self):
@@ -230,7 +231,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn("CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}", text, name)
                 guard = text.find(': "${CLOUDFLARE_EMAIL:?')
                 self.assertGreater(guard, -1, name)
-                first_wrangler = re.search(r"wrangler@\S*\s+(preview|deploy)|delete-preview\.sh", text)
+                first_wrangler = re.search(r"wrangler\s+(preview|deploy)|delete-preview\.sh", text)
                 self.assertLess(guard, first_wrangler.start(), f"{name}: the guard comes before wrangler")
 
     def test_run_blocks_parse_as_bash(self):
@@ -249,9 +250,47 @@ class WorkflowTests(unittest.TestCase):
     def test_cleanup_deletes_through_the_script(self):
         self.assertIn('sh scripts/delete-preview.sh "${PR_NUMBER}"', dict(steps(CLEANUP))["Delete preview"])
 
-    def test_pin_the_same_wrangler_version(self):
-        versions = [re.search(r'WRANGLER_VERSION: "([^"]+)"', p.read_text()).group(1) for p in (DEPLOY, CLEANUP)]
-        self.assertEqual(versions, ["4.143.1", "4.143.1"])
+    def test_run_only_the_wrangler_that_the_lockfile_pins(self):
+        package = json.loads((ROOT / "package.json").read_text())
+        self.assertRegex(package["devDependencies"]["wrangler"], r"^\d+\.\d+\.\d+$")
+        lock = json.loads((ROOT / "package-lock.json").read_text())
+        self.assertEqual(lock["packages"]["node_modules/wrangler"]["version"], package["devDependencies"]["wrangler"])
+        for path in (DEPLOY, CLEANUP):
+            text = path.read_text()
+            self.assertNotIn("wrangler@", text, path.name)
+            self.assertNotIn("npx --yes", text, path.name)
+            calls = re.findall(r"(\S+\s+\S+\s+)wrangler\s+(?:deploy|preview|dev|r2)\b", text)
+            for call in calls:
+                self.assertEqual(call.split()[-2:], ["npx", "--no"], f"{path.name}: {call}")
+
+    def test_npm_never_runs_dependency_install_scripts(self):
+        # A dependency's postinstall would run before the deploy steps, in the
+        # job that holds the token
+        self.assertIn("ignore-scripts=true", (ROOT / ".npmrc").read_text().splitlines())
+
+    def test_deploy_job_builds_nothing_and_ships_the_tested_build(self):
+        workflow = DEPLOY.read_text()
+        endpoints = workflow.split("  endpoints:\n", 1)[1].split("  deploy:\n", 1)[0]
+        deploy = workflow.split("  deploy:\n", 1)[1]
+        self.assertIn("actions/upload-artifact@", endpoints)
+        self.assertIn("actions/download-artifact@", deploy)
+        for build_step in ("cargo ", "worker-build", "npm run build", "rust-cache", "astro"):
+            self.assertNotIn(build_step, deploy)
+        self.assertLess(deploy.index("sh scripts/no-build-config.sh"), deploy.index("secrets."))
+        for name in ("Deploy to production", "Deploy PR preview"):
+            for call in re.findall(r"wrangler (?:deploy|preview)\b[^\n]*", dict(steps(DEPLOY))[name]):
+                self.assertIn("--config ", call, f"{name}: {call}")
+                self.assertNotIn("--config wrangler.toml", call, f"{name}: {call}")
+
+    def test_no_build_config_drops_only_the_build_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "wrangler.prebuilt.toml"
+            subprocess.run(["sh", str(ROOT / "scripts/no-build-config.sh"), str(ROOT / "wrangler.toml"), str(out)], check=True)
+            deployed = tomllib.loads(out.read_text())
+        expected = tomllib.loads((ROOT / "wrangler.toml").read_text())
+        self.assertIn("build", expected)
+        del expected["build"]
+        self.assertEqual(deployed, expected)
 
     def test_dont_leave_the_github_token_in_git_config(self):
         for path in (DEPLOY, CLEANUP):

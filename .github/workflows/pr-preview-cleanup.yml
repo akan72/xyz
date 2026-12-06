@@ -4,12 +4,6 @@ on:
   pull_request:
     types: [closed]
 
-# Pin Wrangler to a single exact version everywhere so CI matches what
-# you'd get running `npx wrangler@${WRANGLER_VERSION}` locally. Keep it in step
-# with deploy.yml (scripts/test_previews.py checks they match).
-env:
-  WRANGLER_VERSION: "4.143.1"
-
 jobs:
   cleanup:
     name: Delete preview
@@ -31,6 +25,12 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+          cache: npm
+
+      # wrangler from package-lock.json; .npmrc turns off install scripts, so
+      # no dependency code runs before the step with the token.
+      - name: Install wrangler
+        run: npm ci
 
       # scripts/delete-preview.sh deletes the Worker Preview pr-<N>. It exits 0
       # when it was deleted or never existed and fails the job on anything
@@ -46,7 +46,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           : "${CLOUDFLARE_EMAIL:?the CLOUDFLARE_EMAIL secret is missing, so the log could show the email of the account that owns the token}"
-          WRANGLER="npx --yes wrangler@${WRANGLER_VERSION}" sh scripts/delete-preview.sh "${PR_NUMBER}"
+          WRANGLER="npx --no wrangler" sh scripts/delete-preview.sh "${PR_NUMBER}"
 
       - name: Update PR comment
         if: always()
