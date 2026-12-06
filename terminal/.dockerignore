@@ -3,5 +3,7 @@
 !install-dotfiles.sh
 !inittab
 !motd
+!test.md
 !v86-boot
 !v86-clock
+!zlogin

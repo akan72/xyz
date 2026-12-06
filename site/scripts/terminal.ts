@@ -132,10 +132,10 @@ if (figure) {
             const { fs9p } = emulator as unknown as { fs9p: { storage: FileStorage } };
             loadPacks(fs9p.storage, files + "packs/", packIndex, failed);
 
-            // The saved machine is sitting at a prompt drawn for another
-            // terminal: give it this one's size, then have zsh redraw (^L)
+            // Give the saved tmux session this terminal's size and redraw it
+            // with the dotfiles' prefix (Ctrl+A) followed by r.
             size = [term.cols, term.rows];
-            send("\x0c");
+            send("\x01r");
             fit.observeResize();
             term.focus();
             const seconds = ((performance.now() - started) / 1000).toFixed(1);
