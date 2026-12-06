@@ -134,7 +134,7 @@ if (figure) {
 
             // The saved tmux client has already set these modes. Its redraw
             // doesn't resend them to the new browser terminal.
-            term.write("\x1b[?1049h\x1b[?2004h\x1b[?1004h\x1b[?1006h\x1b[?1003h");
+            term.write("\x1b[?1049h\x1b[?2004h");
 
             // Resize and redraw with the dotfiles' prefix (Ctrl+A), then r.
             size = [term.cols, term.rows];

@@ -10,7 +10,7 @@ zsh shell with Oh My Zsh.
   with `nvim` to explore the setup.
 
 Press Ctrl+A, then h or l, to switch
-panes. You can also click a pane.
+panes.
 
 This Linux VM runs in your browser.
 It has no network. Stopping it or
