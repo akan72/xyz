@@ -37,6 +37,15 @@ if (figure) {
         const fit = new FitAddon();
         term.loadAddon(fit);
         term.open(screen);
+        let escapePressed = false;
+        screen.addEventListener("blur", () => { escapePressed = false; });
+        term.attachCustomKeyEventHandler((event) => {
+            const releaseFocus = escapePressed && event.key === "Tab" &&
+                !event.ctrlKey && !event.altKey && !event.metaKey;
+            escapePressed = event.key === "Escape";
+            if (releaseFocus) window.parent.postMessage("terminal:release-focus", window.location.origin);
+            return releaseFocus;
+        });
         fit.fit();
 
         const emulator = new V86({

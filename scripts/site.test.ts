@@ -130,6 +130,7 @@ describe("every page", () => {
 test("terminal assets are loaded only on demand and the embed has no site shell", () => {
     const page = doc("terminal.html");
     assert.equal(page.querySelector(".terminal-figure button")?.text, "Start the terminal");
+    assert.equal(page.querySelector(".keyboard-hint")?.text, "Press Escape, then Tab to return to the Stop button.");
     assert.equal(page.querySelector("iframe"), null);
     const embed = doc("terminal-embed.html");
     assert.equal(embed.querySelector("header"), null);
