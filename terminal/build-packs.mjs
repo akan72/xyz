@@ -83,10 +83,15 @@ emulator.add_listener("emulator-loaded", async () => {
     await settle(/Try the dotfiles/);
 
     // tmux itself is in the foreground of the shell pane during list-panes.
-    const panes = "tmux list-panes -F '#{pane_top}:#{pane_active}:#{?pane_active,,#{pane_current_command}}'";
+    const panes = "tmux list-panes -F '#{pane_top},#{pane_left},#{pane_height},#{pane_active},#{?pane_active,,#{pane_current_command}}'";
+    const layout = [
+        '$1 == 0 && $2 == 0 && !$4 && $5 == "nvim" { top = $3 }',
+        '$1 > 0 && $2 == 0 && !$4 && $5 == "zsh" { bottom = $3; bottomAt = $1 }',
+        '$1 == 0 && $2 > 0 && $4 { right = $3 }',
+        'END { exit !(NR == 3 && top && bottom && right == top + bottom + 1 && bottomAt == top + 1 && (top - bottom)^2 <= 1) }',
+    ].join(" ");
     await command(
-        `test "$(${panes})" = "$(printf '0:0:nvim\\n0:1:')" && ` +
-        `test "$(tmux display-message -p '#{pane_left}')" -gt 0 && ` +
+        `${panes} | awk -F, '${layout}' && ` +
         `test -n "$ZSH_VERSION" && printf 'demo-%s\\n' split`,
         /demo-split/,
     );
@@ -101,7 +106,7 @@ emulator.add_listener("emulator-loaded", async () => {
     await command('test "$(id -un)" = visitor && test "$HOME" = /home/visitor && test -w "$HOME" && printf "guest-%s\\n" visitor', /guest-visitor/);
     await command('test "$(ls /sys/class/net)" = lo && printf "guest-%s\\n" offline', /guest-offline/);
     await command('nvim --headless "+lua assert(vim.g.colors_name == \'gruvbox\'); print(\'nvim-\' .. vim.g.colors_name)" +qa', /nvim-gruvbox/);
-    console.log("Demo restored with Neovim on the left and an interactive shell on the right. Guest has only loopback; Neovim loaded gruvbox.");
+    console.log("Demo restored with equal-height left panes, Neovim above and the full-height right shell focused. Guest has only loopback; Neovim loaded gruvbox.");
     emulator.stop();
 
     mkdirSync(dir + "packs");
