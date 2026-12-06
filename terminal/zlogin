@@ -1,10 +1,9 @@
 if [[ -o interactive && -z $TMUX && $(tty) == /dev/hvc0 ]]; then
     # Create the demo before sourcing the default session hook.
-    tmux -f /dev/null new-session -d -s demo -c "$HOME" \
+    tmux -f /dev/null new-session -s demo -c "$HOME" \
         'exec nvim -c "autocmd VimEnter * ++once NvimTreeClose" -c "setlocal wrap linebreak" "$HOME/test.md"' \; \
         source-file "$HOME/.tmux.conf" \; \
         split-window -h -d -c "$HOME" \; \
         split-window -v -d -c "$HOME" \; \
-        select-pane -R \; \
-        attach-session -t demo
+        select-pane -R
 fi

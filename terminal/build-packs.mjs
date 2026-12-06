@@ -56,7 +56,7 @@ const settle = async (until) => {
         const quiet = Date.now() - Math.max(lastLoad, sent);
         if (quiet > 6000 && (!until || until.test(screen()))) return;
     }
-    throw new Error(`Stuck after ${JSON.stringify(output.slice(-200))}`);
+    throw new Error(`Timed out waiting for ${until}. Recent console output: ${JSON.stringify(screen().slice(-500))}`);
 };
 // robbyrussell's prompt, back at the shell
 const PROMPT = /➜/;
@@ -83,18 +83,24 @@ emulator.add_listener("emulator-loaded", async () => {
     await settle(/Try the dotfiles/);
 
     // tmux itself is in the foreground of the shell pane during list-panes.
-    const panes = "tmux list-panes -F '#{pane_top},#{pane_left},#{pane_height},#{pane_active},#{?pane_active,,#{pane_current_command}}'";
-    const layout = [
-        '$1 == 0 && $2 == 0 && !$4 && $5 == "nvim" { top = $3 }',
-        '$1 > 0 && $2 == 0 && !$4 && $5 == "zsh" { bottom = $3; bottomAt = $1 }',
-        '$1 == 0 && $2 > 0 && $4 { right = $3 }',
-        'END { exit !(NR == 3 && top && bottom && right == top + bottom + 1 && bottomAt == top + 1 && (top - bottom)^2 <= 1) }',
-    ].join(" ");
+    const format = "#{pane_top}:#{pane_left}:#{pane_height}:#{pane_active}:#{?pane_active,,#{pane_current_command}}";
+    // Put the pane rows on one line so tmux can't redraw shared prefixes
+    // using cursor movement instead of writing the repeated text.
+    const geometry = /geometry-([A-Za-z0-9+/=]+);/;
     await command(
-        `${panes} | awk -F, '${layout}' && ` +
-        `test -n "$ZSH_VERSION" && printf 'demo-%s\\n' split`,
-        /demo-split/,
+        `test -n "$ZSH_VERSION" && printf 'geometry-%s;\\n' "$(tmux list-panes -F '${format}' | base64 -w0)"`,
+        geometry,
     );
+    const reported = Buffer.from(screen().match(geometry)[1], "base64").toString();
+    const panes = Array.from(reported.matchAll(/^(\d+):(\d+):(\d+):([01]):([^\n]*)$/gm),
+        ([, y, x, rows, active, command]) => ({ y: +y, x: +x, rows: +rows, active: active === "1", command }));
+    const guide = panes.find(pane => !pane.x && !pane.y && !pane.active && pane.command === "nvim");
+    const lower = panes.find(pane => !pane.x && pane.y && !pane.active && pane.command === "zsh");
+    const shell = panes.find(pane => pane.x && !pane.y && pane.active);
+    if (panes.length !== 3 || !guide || !lower || !shell || lower.y !== guide.rows + 1 ||
+        shell.rows !== guide.rows + lower.rows + 1 || Math.abs(guide.rows - lower.rows) > 1) {
+        throw new Error(`Unexpected restored pane layout: ${JSON.stringify(reported)}`);
+    }
     order.length = 0;
 
     const packs = [];
