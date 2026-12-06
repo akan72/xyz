@@ -87,7 +87,8 @@ describe("agent readiness", () => {
 
 describe("section subtext", () => {
     for (const [page, heading, copy] of [
-        ["writing", "main > h1", "Some of my technical and nontechnical writing"],
+        ["work", "main > h1", "My work"],
+        ["writing", "main > h1", "Some of my technical writing"],
         ["writing", ".case-studies > h2", "Interviews that I’ve done"],
         ["contact", "main > h1", "How to reach me!"],
         ["projects", "main > h1", "Selected personal projects from over the years with demos"],
