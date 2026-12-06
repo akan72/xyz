@@ -27,8 +27,11 @@ FROM docker.io/i386/debian:sid@sha256:f13b640033e33cbd569a0440b1b4adf63f3f0ddb9c
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Neovim comes from Debian: upstream's Linux build is x86_64.
-RUN apt-get update -qq \
- && apt-get install -y -qq --no-install-recommends \
+# Borrow the pinned Alpine stage's CA bundle until Debian installs its own.
+RUN --mount=type=bind,from=kernel,source=/etc/ssl/certs/ca-certificates.crt,target=/run/build-ca.pem \
+    sed -i 's|^URIs: http://deb.debian.org/|URIs: https://deb.debian.org/|' /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem update --error-on=any \
+ && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem install -y -qq --no-install-recommends \
         zsh tmux neovim git ripgrep fzf fd-find less curl ca-certificates \
         busybox kmod login procps ncurses-bin > /dev/null \
  && rm -rf /var/lib/apt/lists/*
