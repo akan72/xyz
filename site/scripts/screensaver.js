@@ -125,6 +125,9 @@ function onFrameActivity(e) {
 
 function start() {
     if (document.hidden) return;
+    // A page pauses it while it runs something watched without input, like
+    // the terminal (site/scripts/terminal.ts) with <html data-screensaver="paused">
+    if (document.documentElement.dataset.screensaver === 'paused') return resetIdleTimer();
     active = true;
     colorIndex = Math.floor(Math.random() * currentTheme().palette.length);
     paint();

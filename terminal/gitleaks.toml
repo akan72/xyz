@@ -1,0 +1,24 @@
+# DEMO: the secret scan of the terminal's image (terminal/build.sh). Gitleaks'
+# own rules, minus findings reviewed by hand and found to be example values
+# in third-party files (2026-11-14). Everything else, including the dotfiles
+# and everything assimilate.sh writes, is scanned in full; a new find stops
+# the build.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Packages' docs and man pages: example keys and logins, and changelog text"
+paths = ['''^/scan/usr/share/(doc|man)/''']
+
+[[allowlists]]
+description = "Neovim's keyboard layouts: keymap_name looks like a key"
+paths = ['''^/scan/usr/share/nvim/runtime/keymap/''']
+
+[[allowlists]]
+description = "Example values in oh-my-zsh plugins and LuaSnip's docs"
+paths = [
+    '''^/scan/home/visitor/\.oh-my-zsh/plugins/dotenv/README\.md$''',
+    '''^/scan/home/visitor/\.oh-my-zsh/plugins/genpass/genpass-(apple|monkey)$''',
+    '''^/scan/home/visitor/\.oh-my-zsh/plugins/macos/spotify$''',
+    '''^/scan/home/visitor/\.local/share/nvim/lazy/LuaSnip/(lua/luasnip/init\.lua|doc/luasnip\.txt|DOC\.md)$''',
+]

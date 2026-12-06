@@ -16,9 +16,11 @@
     "@astrojs/markdown-satteri": "0.4.2",
     "@astrojs/mdx": "8.0.3",
     "astro": "7.3.5",
+    "ghostty-web": "0.4.0",
     "node-html-parser": "9.0.4",
     "satteri": "0.10.5",
-    "turndown": "7.2.4"
+    "turndown": "7.2.4",
+    "v86": "0.5.473"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.10",

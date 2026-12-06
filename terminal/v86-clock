@@ -1,0 +1,20 @@
+#!/usr/bin/busybox sh
+# Keeps the VM's clock right (run by busybox init, see terminal/inittab).
+# Visitors' browsers restore a machine saved when the image was built, and
+# Linux reads the hardware clock only at boot, so the time would still be
+# the build's. v86's hardware clock follows the browser's, so whenever the
+# two differ by more than a couple of seconds, set the time from it. Shell
+# builtins only, so checking every second costs next to nothing.
+
+# A pipe nothing writes to, so "read -t" can wait without running sleep
+mkfifo /run/v86-clock && exec 3<> /run/v86-clock && rm /run/v86-clock
+while :; do
+    read -r hardware < /sys/class/rtc/rtc0/since_epoch
+    read -r uptime _ < /proc/uptime
+    while read -r key booted; do [ "$key" = btime ] && break; done < /proc/stat
+    now=$((booted + ${uptime%.*}))
+    if [ $((hardware - now)) -gt 2 ] || [ $((now - hardware)) -gt 2 ]; then
+        date -u -s "@$hardware" > /dev/null
+    fi
+    read -r -t 1 _ <&3
+done

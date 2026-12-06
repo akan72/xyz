@@ -1,0 +1,21 @@
+#!/bin/sh
+# Sets up the VM before the console logs in (run by busybox init, see
+# terminal/inittab). The initramfs has already mounted the root over 9p and
+# /dev, /proc and /sys. There's no udev, so the device permissions it would
+# set are set here.
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+mountpoint -q /dev || mount -t devtmpfs devtmpfs /dev
+chmod 666 /dev/null /dev/zero /dev/full /dev/random /dev/urandom /dev/tty
+ln -sf /proc/self/fd /dev/fd
+ln -sf /proc/self/fd/0 /dev/stdin
+ln -sf /proc/self/fd/1 /dev/stdout
+ln -sf /proc/self/fd/2 /dev/stderr
+mkdir -p /dev/pts /dev/shm
+mount -t devpts -o gid=5,mode=620,ptmxmode=666 devpts /dev/pts
+ln -sf pts/ptmx /dev/ptmx
+mount -t tmpfs -o mode=1777 tmpfs /dev/shm
+mount -t tmpfs -o mode=755 tmpfs /run
+mount -t tmpfs -o mode=1777 tmpfs /tmp
+modprobe virtio_console
+hostname xyz

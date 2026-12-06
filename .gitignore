@@ -13,3 +13,6 @@ __pycache__/
 src/bin/
 node_modules/
 .astro/
+
+# The terminal demo's VM image, built by terminal/build.sh (too big for git)
+/public/terminal/
