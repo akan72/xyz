@@ -12,7 +12,8 @@ const frontmatter = (file: string) => readFileSync(file, "utf8").split(/^---$/m)
 const dist = (name: string) => readFileSync(`dist/${name}`, "utf8");
 assert.ok(existsSync("dist/index.html"), "build the site first: npm run build");
 
-const htmlFiles = readdirSync("dist", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".html")).sort();
+const htmlFiles = readdirSync("dist", { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".html") && f !== "terminal-embed.html").sort();
 const doc = (file: string) => parse(dist(file));
 const indexable = htmlFiles.filter((f) => !doc(f).querySelector('meta[name="robots"][content*="noindex"]'));
 
@@ -99,12 +100,12 @@ describe("/contact email reveal", () => {
 });
 
 describe("every page", () => {
-    test("covers the site's pages, with the 404 and embedded terminal left out of the index", () => {
+    test("covers the site's pages, with only 404 left out of the index", () => {
         for (const page of ["404.html", "contact.html", "index.html", "projects.html", "writing.html"]) assert.ok(htmlFiles.includes(page), page);
-        assert.deepEqual(htmlFiles.filter((f) => !indexable.includes(f)), ["404.html", "terminal-embed.html"]);
+        assert.deepEqual(htmlFiles.filter((f) => !indexable.includes(f)), ["404.html"]);
     });
 
-    for (const file of htmlFiles.filter(file => file !== "terminal-embed.html")) {
+    for (const file of htmlFiles) {
         test(`${file} sets the theme before paint, inlines its CSS, and shares the header`, () => {
             const page = doc(file);
             const head = page.querySelector("head")!;
@@ -133,6 +134,7 @@ test("terminal assets are loaded only on demand and the embed has no site shell"
     const embed = doc("terminal-embed.html");
     assert.equal(embed.querySelector("header"), null);
     assert.equal(embed.querySelectorAll("script").length, 1);
+    assert.equal(embed.querySelector('meta[name="robots"]')?.getAttribute("content"), "noindex");
     assert.equal(embed.querySelector('[role="status"]')?.text, "Loading the terminal…");
     assert.ok(!existsSync("dist/terminal-embed.md"));
 });
