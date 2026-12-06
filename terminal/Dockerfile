@@ -52,7 +52,9 @@ RUN busybox --list | grep -qx init && ln -sf /usr/bin/busybox /usr/sbin/init && 
 # and no sub-second times, so git would reread every file in a checkout
 # (over the network, in the browser) to see if it changed; compare only
 # sizes and whole-second mtimes. System-wide, so ~/.gitconfig is untouched.
-RUN printf "%s\n" "export LANG=C.UTF-8" >> /etc/zsh/zshenv \
+# The guest already knows the terminal supports truecolor and has a dark
+# background; do not wait for a background probe on the emulated console.
+RUN printf "%s\n" "export LANG=C.UTF-8 COLORTERM=truecolor NVIM_NOTTYFAST=1" >> /etc/zsh/zshenv \
  && printf "%s\n" "zstyle ':omz:update' mode disabled" 'ZSH_COMPDUMP="$HOME/.zcompdump-demo"' 'export GIT_PAGER=cat' >> /etc/zsh/zshrc \
  && git config --system core.checkStat minimal \
  && git config --system core.trustctime false

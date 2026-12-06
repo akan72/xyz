@@ -206,11 +206,12 @@ function loadPacks(storage: FileStorage, url: string, packIndex: Promise<Pack[]>
     const arrived = new Map<string, Promise<void>>();
     const loading = new Map<string, string>();
 
-    const load = (pack: Pack) => {
+    const load = (pack: Pack, prefetch = false) => {
         const handOver = new Map<string, () => void>();
         for (const [sha] of pack.files) arrived.set(sha, new Promise((resolve) => handOver.set(sha, resolve)));
         const total = pack.files.reduce((sum, [, , length]) => sum + length, 0);
         const progress = (bytes: number) => {
+            if (prefetch) return;
             loading.set(pack.name, `Loading ${pack.label}: ${(bytes / 1e6).toFixed(0)} of ${(total / 1e6).toFixed(0)} MB`);
             show([...loading.values()].join(", ") + "…");
         };
@@ -249,10 +250,14 @@ function loadPacks(storage: FileStorage, url: string, packIndex: Promise<Pack[]>
             .catch((error) => console.warn(`The ${pack.name} pack didn't load, so its files load one by one:`, error))
             .finally(() => {
                 handOver.forEach((resolve) => resolve());
-                loading.delete(pack.name);
-                show(loading.size ? [...loading.values()].join(", ") + "…" : undefined);
+                if (loading.delete(pack.name)) show(loading.size ? [...loading.values()].join(", ") + "…" : undefined);
             });
     };
+
+    packIndex.then((packs) => {
+        const nvim = packs.find((pack) => pack.name === "nvim");
+        if (nvim?.files.length && !arrived.has(nvim.files[0][0])) load(nvim, true);
+    });
 
     const read = storage.read.bind(storage);
     storage.read = async (sha, offset, count, fileSize) => {

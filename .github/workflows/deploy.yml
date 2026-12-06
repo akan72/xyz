@@ -183,7 +183,12 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq python3-zstandard zstd
-          terminal/build.sh
+          # Resolve on the runner: the Debian build stage cannot resolve this mirror.
+          debian_mirror_ip=$(getent ahostsv4 deb.debian.org | awk '$2 == "STREAM" && !ip { ip = $1 } END { if (!ip) exit 1; print ip }') || {
+            echo "::error::The runner could not resolve an IPv4 address for deb.debian.org"
+            exit 1
+          }
+          DEBIAN_MIRROR_IP="$debian_mirror_ip" terminal/build.sh
 
       # Production: push to the default branch → create-or-update the Worker
       # at its custom domains. `wrangler deploy` creates the script on first

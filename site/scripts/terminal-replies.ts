@@ -26,7 +26,8 @@ export function terminalReplies(
             else if (query.startsWith("\x1b[?")) send(`${query.slice(0, -2)};0$y`);
             else if (query.startsWith("\x1b]")) {
                 const color = query.startsWith("\x1b]10") ? colors.foreground : colors.background;
-                send(`${query.slice(0, 5)}rgb:${rgb(color)}\x1b\\`);
+                const terminator = query.endsWith("\x07") ? "\x07" : "\x1b\\";
+                send(`${query.slice(0, 5)}rgb:${rgb(color)}${terminator}`);
             } else if (query.startsWith("\x1bP+q")) {
                 for (const name of query.slice(4, -2).split(";")) {
                     const value = capabilities.get(name.toLowerCase());
