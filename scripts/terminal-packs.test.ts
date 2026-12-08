@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createPackLoader, loadState } from "../site/scripts/terminal-assets.ts";
+import { createPackLoader, loadStartupState, loadState, parentStartup } from "../site/scripts/terminal-assets.ts";
 import { packFiles } from "../terminal/pack-files.mjs";
 
 test("snapshot fetches omit credentials and preserve slice order", async (t) => {
@@ -23,6 +23,31 @@ test("snapshot fetches omit credentials and preserve slice order", async (t) => 
     });
     assert.equal(new TextDecoder().decode(await loadState(controller.signal)), "startmiddleend");
     assert.deepEqual(fetched, ["part-000", "count.json", "part-001", "part-002"]);
+});
+
+test("missing parent snapshot falls back once and ignores a late message", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const origin = "https://example.com";
+    const parent = new EventTarget();
+    const frame = Object.assign(new EventTarget(), { parent, location: { origin, search: parentStartup } });
+    const removeListener = t.mock.method(frame, "removeEventListener");
+    const part = Promise.withResolvers<Response>();
+    const fetch = t.mock.method(globalThis, "fetch", async (url: string) =>
+        url.endsWith("count.json") ? Response.json(1) : part.promise);
+
+    const state = loadStartupState(frame as unknown as Window);
+    t.mock.timers.tick(4999);
+    assert.equal(fetch.mock.callCount(), 0);
+    t.mock.timers.tick(1);
+    await Promise.resolve();
+    assert.equal(removeListener.mock.callCount(), 1);
+    assert.equal(fetch.mock.callCount(), 2);
+    frame.dispatchEvent(Object.assign(new Event("message"), {
+        source: parent, origin, data: { type: "terminal:state", buffer: new ArrayBuffer(0) },
+    }));
+    part.resolve(new Response("fallback"));
+    assert.equal(new TextDecoder().decode(await state), "fallback");
+    assert.equal(fetch.mock.callCount(), 2);
 });
 
 test("startup pack stays resident while other packs cycle through the cache", async (t) => {

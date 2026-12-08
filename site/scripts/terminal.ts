@@ -1,5 +1,5 @@
 import { vmOptions } from "../../terminal/vm-options.ts";
-import { createPackLoader, fetchAsset, fetchBuffer, loadState, parentStartup, terminalAssets } from "./terminal-assets.ts";
+import { createPackLoader, fetchAsset, fetchBuffer, loadStartupState, terminalAssets } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
 
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
@@ -22,7 +22,7 @@ if (figure) {
             import("ghostty-web").then(async ({ Ghostty, Terminal, FitAddon }) => ({
                 ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
             })),
-            loadStartupState(),
+            loadStartupState(window),
             fetchAsset(files + "packs/index.json").then(async (response) => {
                 const index: PackIndex = await response.json();
                 prefetchPack(loadPack, index, "startup-0.bin");
@@ -194,20 +194,6 @@ if (figure) {
             figure!.dataset.startedMs = String(Math.round(performance.now() - started));
         });
     }
-}
-
-async function loadStartupState() {
-    if (window.parent === window || location.search !== parentStartup) return loadState();
-    const buffer = await new Promise<ArrayBuffer | null>((resolve) => {
-        const receive = (event: MessageEvent) => {
-            if (event.source !== window.parent || event.origin !== location.origin ||
-                event.data?.type !== "terminal:state") return;
-            window.removeEventListener("message", receive);
-            resolve(event.data.buffer instanceof ArrayBuffer ? event.data.buffer : null);
-        };
-        window.addEventListener("message", receive);
-    });
-    return buffer ?? loadState();
 }
 
 // v86's 9p storage looks up a complete file on a cache miss. The asset

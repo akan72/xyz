@@ -1,5 +1,6 @@
 export const terminalAssets = "/terminal-assets/";
 export const parentStartup = "?startup=parent";
+const parentStateTimeoutMs = 5000;
 
 export async function fetchAsset(url: string, options?: RequestInit) {
     const response = await fetch(url, options);
@@ -30,6 +31,25 @@ export async function loadState(signal?: AbortSignal): Promise<ArrayBuffer> {
         offset += buffer.byteLength;
     }
     return state.buffer;
+}
+
+export async function loadStartupState(frame: Window): Promise<ArrayBuffer> {
+    if (frame.parent === frame || frame.location.search !== parentStartup) return loadState();
+    const buffer = await new Promise<ArrayBuffer | null>((resolve) => {
+        const finish = (buffer: ArrayBuffer | null) => {
+            clearTimeout(timeout);
+            frame.removeEventListener("message", receive);
+            resolve(buffer);
+        };
+        const receive = (event: MessageEvent) => {
+            if (event.source !== frame.parent || event.origin !== frame.location.origin ||
+                event.data?.type !== "terminal:state") return;
+            finish(event.data.buffer instanceof ArrayBuffer ? event.data.buffer : null);
+        };
+        const timeout = setTimeout(() => finish(null), parentStateTimeoutMs);
+        frame.addEventListener("message", receive);
+    });
+    return buffer ?? loadState();
 }
 
 export function createPackLoader(url: string) {
