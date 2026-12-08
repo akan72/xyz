@@ -37,11 +37,19 @@ import Page from "../layouts/Page.astro";
         frame.referrerPolicy = "no-referrer";
         frame.src = "/terminal-embed";
         figure.querySelector("figcaption")!.before(frame);
+        frame.focus();
         button.textContent = "Stop the terminal";
     });
     window.addEventListener("message", (event) => {
-        if (frame && event.source === frame.contentWindow && event.origin === "null" &&
-            event.data === "terminal:release-focus") button.focus();
+        if (!frame || event.source !== frame.contentWindow || event.origin !== "null") return;
+        if (event.data === "terminal:release-focus") {
+            button.focus();
+        } else if (event.data === "terminal:ready" &&
+            (!document.activeElement || document.activeElement === document.body ||
+                document.activeElement === button || document.activeElement === frame)) {
+            frame.focus();
+            frame.contentWindow?.postMessage("terminal:focus", "*");
+        }
     });
     window.addEventListener("pagehide", stop);
 </script>
