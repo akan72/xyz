@@ -6,7 +6,7 @@ You're in Neovim. The other panes run zsh.
 - Run `cd ~/dotfiles && gl` for Git history.
 - Open `~/.zshrc` with `nvim` to see the setup.
 
-Switch panes: Ctrl+A, then h/j/k/l.
+Switch panes: click, or Ctrl+A then h/j/k/l.
 
 The VM is offline. Stop it or leave
 the page to discard your changes.

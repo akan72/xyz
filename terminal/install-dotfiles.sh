@@ -23,8 +23,12 @@ ln -sf dotfiles/bash_profile .bash_profile
 ln -sf dotfiles/shared.sh .shared.sh
 ln -sf dotfiles/zshrc .zshrc
 ln -sf dotfiles/gitconfig .gitconfig
+git config --file .gitconfig.local user.name Demo
+git config --file .gitconfig.local user.email demo@example.invalid
+git config --file .gitconfig.local user.username demo
 git config --file .gitconfig.local commit.gpgsign false
 git config --file .gitconfig.local tag.gpgsign false
+git config --file .gitconfig.local core.pager cat
 git config --file .gitconfig.local interactive.diffFilter cat
 ln -sf dotfiles/tmux.conf .tmux.conf
 ln -s ../dotfiles/nvim .config/nvim
@@ -41,9 +45,19 @@ checkout_plugin() {
 checkout_plugin https://github.com/ohmyzsh/ohmyzsh .oh-my-zsh e7aa0c56e68348afefdd6af4c5bdb314a2bd6640
 checkout_plugin https://github.com/tmux-plugins/tpm .tmux/plugins/tpm 7bdb7ca33c9cc6440a600202b50142f401b6fe21
 checkout_plugin https://github.com/erikw/tmux-powerline .tmux/plugins/tmux-powerline 6079ace8d534a01d4d964b8b854b223f72edaf4b
+# Pin lazy.nvim by commit SHA so plugins.lua never clones a mutable tag.
+checkout_plugin https://github.com/folke/lazy.nvim .local/share/nvim/lazy/lazy.nvim 85c7ff3711b730b4030d03144f6db6375044ae82
 
-# Mason has no 32-bit server builds. Keep the rest of the Neovim config.
+# Keep the guest locale valid (en_US.UTF-8 is not generated in the 32-bit image).
+sed -i "s/^export LANG='en_US\\.UTF-8'$/export LANG='C.UTF-8'/" dotfiles/shared.sh
+# Disable offline-noisy tmux-powerline segments (network/spotify/battery probes).
+sed -i -E 's/^(\t+)"(now_playing|battery|weather) /\1#"\2 /' dotfiles/tmux-powerline/themes/theme.sh
+# Mason has no 32-bit server builds, and the offline guest has no C compiler for treesitter.
 sed -i '/  ensure_installed = {/,/^  },/c\  ensure_installed = {},' dotfiles/nvim/lua/config/plugins/lsp.lua
+sed -i '/\tensure_installed = {/,/^\t},/c\\tensure_installed = {},' dotfiles/nvim/lua/config/plugins/nvim-treesitter.lua
+sed -i 's/auto_install = true/auto_install = false/' dotfiles/nvim/lua/config/plugins/nvim-treesitter.lua
+sed -i "/pcall(vim.cmd, 'MasonUpdate')/d" dotfiles/nvim/lua/config/plugins.lua
+sed -i "/nvim-treesitter\\.install/d; /ts_update()/d" dotfiles/nvim/lua/config/plugins.lua
 nvim --headless '+Lazy! restore' +qa
 find .local/share/nvim -type d -name .git -prune -exec rm -rf {} +
 

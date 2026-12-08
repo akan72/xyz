@@ -13,7 +13,9 @@ export function vmOptions(files: string): V86Options {
         virtio_console: { type: "none" },
         filesystem: { baseurl: files + "flat/", basefs: files + "fs.json" },
         bzimage_initrd_from_filesystem: true,
-        cmdline: "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=mmap modules=virtio_pci tsc=reliable quiet",
+        // v86 omits zero pages from the snapshot. Clear freed boot memory so
+        // visitors don't download it, while keeping the guest's live caches.
+        cmdline: "rw root=host9p rootfstype=9p rootflags=trans=virtio,cache=mmap modules=virtio_pci tsc=reliable init_on_free=1 quiet",
         disable_keyboard: true,
         disable_mouse: true,
         disable_speaker: true,

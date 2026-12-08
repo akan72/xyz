@@ -3,5 +3,5 @@ These are Alex's dotfiles, running on Linux inside your browser tab.
 Nothing you type leaves this page, and the VM has no network.
 
   nvim ~/dotfiles/nvim/lua/config/remaps.lua    the editor setup
-  tmux                                          the tmux setup
+  Ctrl+A, then h/j/k/l (or click)               switch tmux panes
   cd ~/dotfiles && gl                           the public demo snapshot

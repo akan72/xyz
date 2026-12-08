@@ -12,9 +12,19 @@ import { vmOptions } from "./vm-options.ts";
 
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
 
-// What a visitor is likely to try from the demo shell. A file
-// goes in the first pack that reads it.
+// The first redraw and then what a visitor is likely to try. A file goes
+// in the first pack that reads it.
 const PACKS = [
+    {
+        name: "startup", run: async () => {
+            // Match the browser's first resize and tmux redraw, then exercise
+            // shell input without pulling in the files for an external command.
+            terminal.resize(160, 40);
+            press("\x01r");
+            await settle(/Try the dotfiles/);
+            await command("printf 'shell-%s\\n' ready", /shell-ready/);
+        },
+    },
     { name: "shell", run: () => command("ls") },
     {
         name: "nvim", run: async () => {
@@ -77,10 +87,12 @@ emulator.add_listener("emulator-loaded", async () => {
         return load(sha256sum, fileSize);
     };
 
-    // A typical laptop window's size, then the redraw the page asks for
-    terminal.resize(160, 40);
-    press("\x01r");
-    await settle(/Try the dotfiles/);
+    const packs = [];
+    for (const pack of PACKS) {
+        const start = order.length;
+        await pack.run();
+        packs.push({ name: pack.name, files: order.slice(start) });
+    }
 
     // tmux itself is in the foreground of the shell pane during list-panes.
     const format = "#{pane_top}:#{pane_left}:#{pane_height}:#{pane_active}:#{?pane_active,,#{pane_current_command}}";
@@ -102,15 +114,9 @@ emulator.add_listener("emulator-loaded", async () => {
         Math.abs(upper.rows - lower.rows) > 1) {
         throw new Error(`Unexpected restored pane layout: ${JSON.stringify(reported)}`);
     }
-    order.length = 0;
 
-    const packs = [];
-    for (const pack of PACKS) {
-        const start = order.length;
-        await pack.run();
-        packs.push({ name: pack.name, files: order.slice(start) });
-    }
     await command('test "$(id -un)" = visitor && test "$HOME" = /home/visitor && test -w "$HOME" && printf "guest-%s\\n" visitor', /guest-visitor/);
+    await command('test "$LANG" = C.UTF-8 && test "$(git config user.email)" = demo@example.invalid && test "$(git config core.pager)" = cat && printf "guest-%s\\n" ok', /guest-ok/);
     await command('test "$(ls /sys/class/net)" = lo && printf "guest-%s\\n" offline', /guest-offline/);
     await command('nvim --headless "+lua assert(vim.g.colors_name == \'gruvbox\'); print(\'nvim-\' .. vim.g.colors_name)" +qa', /nvim-gruvbox/);
     console.log("Demo restored with full-height Neovim on the left and two equal-height shells on the right, with the upper shell focused. Guest has only loopback; Neovim loaded gruvbox.");

@@ -17,18 +17,36 @@ const emulator = new V86(vmOptions(dir));
 const terminal = buildConsole(emulator);
 
 let output = "";
-let saving = false;
+let phase = "login";
 const decoder = new TextDecoder();
+const plain = () => output.replace(/\x1b\[[0-9;?<>=]*[a-zA-Z]|\x1b[()][0-9A-Z]|\x1b[=>]/g, "");
 emulator.add_listener("emulator-ready", () => {
     emulator.fs9p.storage.uncache = () => {};
     terminal.resize(100, 32);
 });
 emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     output += decoder.decode(bytes, { stream: true });
-    // Wait for the welcome buffer and the right pane's robbyrussell prompt.
-    if (saving || !output.includes("Try the dotfiles") || !output.includes("➜")) return;
-    saving = true;
-    console.log(`Logged in after ${seconds()} s:\n${output.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "")}`);
+    if (phase === "login") {
+        // Wait for the welcome buffer and the right pane's robbyrussell prompt.
+        if (!output.includes("Try the dotfiles") || !output.includes("➜")) return;
+        console.log(`Logged in after ${seconds()} s`);
+        phase = "prime";
+        output = "";
+        terminal.key(" [[ -o histignorespace ]] && printf 'shell-%s\\n' ready\r");
+        return;
+    }
+    if (phase === "prime") {
+        const text = plain();
+        const ready = text.indexOf("shell-ready");
+        if (ready === -1 || !text.slice(ready + "shell-ready".length).includes("➜")) return;
+        phase = "clear";
+        output = "";
+        // Clear the priming output and drop the leading-space command from zsh history.
+        terminal.key(" clear\r");
+        return;
+    }
+    if (phase !== "clear" || !plain().includes("➜")) return;
+    phase = "save";
     // Let the boot's background work finish before saving
     await new Promise((resolve) => setTimeout(resolve, 5000));
     emulator.stop();
@@ -40,6 +58,6 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
 });
 
 setTimeout(() => {
-    console.error(`No split demo after ${seconds()} s. Console so far:\n${output}`);
+    console.error(`No prewarmed split demo after ${seconds()} s. Console so far:\n${output}`);
     process.exit(1);
 }, 10 * 60 * 1000).unref();

@@ -15,12 +15,23 @@ if (figure) {
         // The dotfiles' plugins draw Nerd Font icons; the terminal falls back
         // to this font for them. Loaded before drawing, which measures fonts.
         const symbols = new FontFace("Symbols Nerd Font Mono", `url(${files}SymbolsNerdFontMono-Regular.ttf)`);
-        const [{ V86 }, { Ghostty, Terminal, FitAddon }, state, packIndex] = await Promise.all([
-            import("v86"), import("ghostty-web"), loadState(files),
-            fetchAsset(files + "packs/index.json").then((response) => response.json() as Promise<PackIndex>),
+        const loadPack = createPackLoader(files + "packs/");
+        const [{ V86 }, { ghostty, Terminal, FitAddon }, state, packIndex, wasm, bios, vgaBios] = await Promise.all([
+            import("v86"),
+            import("ghostty-web").then(async ({ Ghostty, Terminal, FitAddon }) => ({
+                ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
+            })),
+            loadState(files),
+            fetchAsset(files + "packs/index.json").then(async (response) => {
+                const index: PackIndex = await response.json();
+                prefetchPack(loadPack, index, "startup-0.bin");
+                return index;
+            }),
+            WebAssembly.compileStreaming(fetchAsset(files + "v86.wasm")),
+            fetchBuffer(files + "seabios.bin"),
+            fetchBuffer(files + "vgabios.bin"),
             symbols.load().then((font) => document.fonts.add(font)),
         ]);
-        const ghostty = await Ghostty.load(files + "ghostty-vt.wasm");
         const colors = { background: "#282828", foreground: "#ebdbb2" };
 
         screen.hidden = false;
@@ -61,18 +72,12 @@ if (figure) {
 
         const emulator = new V86({
             ...vmOptions(files),
+            wasm_fn: async (imports) => (await WebAssembly.instantiate(wasm, imports)).exports,
+            bios: { buffer: bios },
+            vga_bios: { buffer: vgaBios },
             filesystem: { baseurl: files + "packs/" },
             bzimage_initrd_from_filesystem: false,
             initial_state: { buffer: state },
-        });
-        emulator.add_listener("download-error", failed);
-
-        const megabytes = (bytes: number) => (bytes / 1e6).toFixed(0);
-        emulator.add_listener("download-progress", (event: any) => {
-            const name = String(event.file_name).split("/").pop();
-            status.textContent = event.lengthComputable
-                ? `Downloading ${name}: ${megabytes(event.loaded)} of ${megabytes(event.total)} MB`
-                : `Downloading ${name}: ${megabytes(event.loaded)} MB`;
         });
 
         // v86's virtio console drops input, and resizes, that arrive while the
@@ -135,13 +140,42 @@ if (figure) {
         });
         term.onResize(({ cols, rows }) => { size = [cols, rows]; pump(); });
 
+        // ghostty-web tracks mouse and focus-event modes in VT state but does not
+        // emit their sequences; forward them when active so tmux mouse/focus work.
+        const cell = (event: MouseEvent) => {
+            const canvas = screen.querySelector("canvas");
+            if (!canvas) return null;
+            const rect = canvas.getBoundingClientRect();
+            if (!rect.width || !rect.height) return null;
+            const col = Math.min(term.cols, Math.max(1, Math.floor(((event.clientX - rect.left) / rect.width) * term.cols) + 1));
+            const row = Math.min(term.rows, Math.max(1, Math.floor(((event.clientY - rect.top) / rect.height) * term.rows) + 1));
+            return { col, row };
+        };
+        const mouseButton = (event: MouseEvent) => (event.button === 1 ? 1 : event.button === 2 ? 2 : 0);
+        screen.addEventListener("mousedown", (event) => {
+            if (event.shiftKey || !term.hasMouseTracking()) return;
+            const pos = cell(event);
+            if (pos) inputQueue.key(`\x1b[<${mouseButton(event)};${pos.col};${pos.row}M`);
+        });
+        screen.addEventListener("mouseup", (event) => {
+            if (event.shiftKey || !term.hasMouseTracking()) return;
+            const pos = cell(event);
+            if (pos) inputQueue.key(`\x1b[<${mouseButton(event)};${pos.col};${pos.row}m`);
+        });
+        screen.addEventListener("focus", () => {
+            if (term.hasFocusEvents()) inputQueue.key("\x1b[I");
+        });
+        screen.addEventListener("blur", () => {
+            if (term.hasFocusEvents()) inputQueue.key("\x1b[O");
+        });
+
         emulator.add_listener("emulator-loaded", () => {
             const { fs9p } = emulator as unknown as { fs9p: { storage: FileStorage } };
-            loadPacks(fs9p.storage, files + "packs/", packIndex, failed);
+            loadPacks(fs9p.storage, loadPack, packIndex, failed);
 
             // The saved tmux client has already set these modes. Its redraw
             // doesn't resend them to the new browser terminal.
-            term.write("\x1b[?1049h\x1b[?2004h");
+            term.write("\x1b[?1049h\x1b[?2004h\x1b[?1004h\x1b[?1000h\x1b[?1002h\x1b[?1006h");
 
             // Resize and redraw with the dotfiles' prefix (Ctrl+A), then r.
             size = [term.cols, term.rows];
@@ -161,12 +195,18 @@ async function fetchAsset(url: string) {
     return response;
 }
 
+async function fetchBuffer(url: string) {
+    return (await fetchAsset(url)).arrayBuffer();
+}
+
 async function loadState(files: string): Promise<ArrayBuffer> {
-    const get = (name: string) => fetchAsset(files + "state/" + name);
-    const count: number = await (await get("count.json")).json();
-    const parts = await Promise.all(Array.from({ length: count }, async (_, index) =>
-        (await get(`part-${String(index).padStart(3, "0")}`)).arrayBuffer()));
-    return new Blob(parts).arrayBuffer();
+    const part = (index: number) => fetchBuffer(files + `state/part-${String(index).padStart(3, "0")}`);
+    const remaining = fetchAsset(files + "state/count.json").then(async (response) => {
+        const count: number = await response.json();
+        return Promise.all(Array.from({ length: count - 1 }, (_, index) => part(index + 1)));
+    });
+    const [first, rest] = await Promise.all([part(0), remaining]);
+    return rest.length ? new Blob([first, ...rest]).arrayBuffer() : first;
 }
 
 // v86's 9p storage looks up a complete file on a cache miss. The asset
@@ -179,20 +219,28 @@ type FileStorage = {
 };
 type PackIndex = Record<string, [pack: string, offset: number, length: number]>;
 
-function loadPacks(storage: FileStorage, url: string, index: PackIndex, failed: () => void) {
+function createPackLoader(url: string) {
     const packs = new Map<string, Promise<Uint8Array>>();
-    const load = (pack: string) => {
+    return (pack: string) => {
         let data = packs.get(pack);
         packs.delete(pack);
         if (!data) {
-            data = fetchAsset(url + pack).then(async (response) => new Uint8Array(await response.arrayBuffer()));
+            data = fetchBuffer(url + pack).then((buffer) => new Uint8Array(buffer));
             data.catch(() => { if (packs.get(pack) === data) packs.delete(pack); });
         }
         packs.set(pack, data);
         if (packs.size > 3) packs.delete(packs.keys().next().value!);
         return data;
     };
+}
 
+type LoadPack = ReturnType<typeof createPackLoader>;
+
+function prefetchPack(load: LoadPack, index: PackIndex, name: string) {
+    if (Object.values(index).some(([pack]) => pack === name)) load(name).catch(() => {});
+}
+
+function loadPacks(storage: FileStorage, load: LoadPack, index: PackIndex, failed: () => void) {
     // Keep files the VM has read even after close; the chunk cache stays bounded.
     storage.uncache = () => {};
     storage.load_from_server = async (sha, size) => {
@@ -208,5 +256,4 @@ function loadPacks(storage: FileStorage, url: string, index: PackIndex, failed: 
             throw error;
         }
     };
-    if (Object.values(index).some(([pack]) => pack === "nvim-0.bin")) load("nvim-0.bin").catch(() => {});
 }
