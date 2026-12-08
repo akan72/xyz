@@ -5,7 +5,7 @@
 # never reads as "never deployed". Writes deleted=true|false to
 # $GITHUB_OUTPUT when that variable is set.
 # Usage, from the repo root (wrangler reads the Worker's name from wrangler.toml):
-#   WRANGLER="npx --yes wrangler@<version>" sh scripts/delete-preview.sh <pr-number>
+#   WRANGLER="npx --no wrangler" sh scripts/delete-preview.sh <pr-number>
 set -u
 pr="${1:-}"
 # Only a PR number, so this only ever deletes a pr-<N> Preview.
@@ -15,7 +15,7 @@ case "$pr" in
     exit 1
     ;;
 esac
-wrangler="${WRANGLER:-npx --yes wrangler}"
+wrangler="${WRANGLER:-npx --no wrangler}"
 
 # $wrangler is split into words on purpose.
 out=$($wrangler preview delete --name "pr-$pr" --skip-confirmation 2>&1)

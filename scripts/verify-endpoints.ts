@@ -47,6 +47,7 @@ test("Terminal assets can be read from the opaque frame origin", async () => {
         const response = await request("/" + file, "*/*", "HEAD", { Origin: "null" });
         assert.equal(response.status, 200, file);
         assert.equal(response.headers.get("access-control-allow-origin"), "*", file);
+        assert.equal(response.headers.get("cache-control"), "public, max-age=86400, stale-while-revalidate=604800", file);
         assert.equal(response.headers.get("x-content-type-options"), "nosniff", file);
     }
 });

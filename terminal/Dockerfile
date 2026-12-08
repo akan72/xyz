@@ -18,7 +18,7 @@ ARG DOTFILES_SHA=e4193e0214b37d8ac661b98d009effb4c900c982
 
 # Alpine's small "virt" kernel, with an initramfs that mounts the root
 # filesystem v86 serves over 9p
-FROM docker.io/i386/alpine:edge@sha256:a0898f260f7678955fbc504f2e9352ba3d03c166535ae4fa28077bbf539b3888 AS kernel
+FROM docker.io/i386/alpine:3.21@sha256:449eb90298431f861ca7ff87f692ec8383f587ba7f6eaee66f4d4edf11386355 AS kernel
 RUN apk add --no-cache linux-virt mkinitfs \
  && mkinitfs -F "base virtio 9p" "$(cat /usr/share/kernel/virt/kernel.release)" \
  && mkdir /out && cp /boot/vmlinuz-virt /boot/initramfs-virt /out/ && cp -a /lib/modules /out/modules
@@ -31,10 +31,12 @@ FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-slim@sha256:8aa5a
 COPY --from=guest-base /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list.d/debian.sources
 RUN --mount=type=bind,from=kernel,source=/etc/ssl/certs/ca-certificates.crt,target=/run/build-ca.pem \
     --mount=type=bind,from=guest-base,source=/var/lib/dpkg/status,target=/run/guest-dpkg/status \
-    sed -i 's|^URIs: http://deb.debian.org/|URIs: https://deb.debian.org/|' /etc/apt/sources.list.d/debian.sources \
+    sed -i 's|^URIs: http://deb.debian.org/debian$|URIs: https://snapshot.debian.org/archive/debian/20261104T212339Z|' /etc/apt/sources.list.d/debian.sources \
  && rm -f /etc/apt/apt.conf.d/docker-clean \
- && apt-get -o APT::Architecture=i386 -o Acquire::https::CaInfo=/run/build-ca.pem update --error-on=any \
  && apt-get -o APT::Architecture=i386 -o Acquire::https::CaInfo=/run/build-ca.pem \
+        -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update --error-on=any \
+ && apt-get -o APT::Architecture=i386 -o Acquire::https::CaInfo=/run/build-ca.pem \
+        -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 \
         -o Dir::State::status=/run/guest-dpkg/status install --download-only -y --no-install-recommends \
         zsh tmux neovim git ripgrep fzf fd-find less curl ca-certificates \
         busybox kmod login procps ncurses-bin
@@ -42,9 +44,11 @@ RUN --mount=type=bind,from=kernel,source=/etc/ssl/certs/ca-certificates.crt,targ
 # Git and Neovim's plugin installer use network sockets too.
 FROM --platform=$BUILDPLATFORM docker.io/library/debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e AS dotfiles
 RUN --mount=type=bind,from=kernel,source=/etc/ssl/certs/ca-certificates.crt,target=/run/build-ca.pem \
-    sed -i 's|^URIs: http://deb.debian.org/|URIs: https://deb.debian.org/|' /etc/apt/sources.list.d/debian.sources \
- && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem update --error-on=any \
- && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem install -y --no-install-recommends ca-certificates git neovim \
+    sed -i 's|^URIs: http://deb.debian.org/debian$|URIs: https://snapshot.debian.org/archive/debian/20261123T000000Z|' /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem \
+        -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update --error-on=any \
+ && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem \
+        -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 install -y --no-install-recommends ca-certificates git neovim \
  && install -d -m 0700 -o 1000 -g 1000 /home/visitor
 ENV HOME=/home/visitor
 USER 1000:1000
@@ -83,7 +87,7 @@ RUN --network=none busybox --list | grep -qx init && ln -sf /usr/bin/busybox /us
 # (over the network, in the browser) to see if it changed; compare only
 # sizes and whole-second mtimes. System-wide, so ~/.gitconfig is untouched.
 RUN --network=none printf "%s\n" "export LANG=C.UTF-8 COLORTERM=truecolor" >> /etc/zsh/zshenv \
- && printf "%s\n" "zstyle ':omz:update' mode disabled" 'ZSH_COMPDUMP="$HOME/.zcompdump-demo"' 'export GIT_PAGER=cat' >> /etc/zsh/zshrc \
+ && printf "%s\n" "zstyle ':omz:update' mode disabled" 'ZSH_COMPDUMP="$HOME/.zcompdump-demo"' >> /etc/zsh/zshrc \
  && git config --system core.checkStat minimal \
  && git config --system core.trustctime false
 COPY motd /etc/motd

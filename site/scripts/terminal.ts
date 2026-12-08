@@ -52,6 +52,13 @@ if (figure) {
         const fit = new FitAddon();
         term.loadAddon(fit);
         term.open(screen);
+        // Ghostty's container paste handler skips bracketed-paste mode.
+        screen.addEventListener("paste", (event) => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const text = event.clipboardData?.getData("text/plain");
+            if (text) term.paste(text);
+        }, { capture: true });
         let escapePressed = false;
         screen.addEventListener("blur", () => { escapePressed = false; });
         term.attachCustomKeyEventHandler((event) => {
@@ -137,8 +144,9 @@ if (figure) {
             const { fs9p } = emulator as unknown as { fs9p: { storage: FileStorage } };
             loadPacks(fs9p.storage, loadPack, packIndex, failed);
 
-            // The saved machine is sitting at a prompt drawn for another
-            // terminal: give it this one's size, then have zsh redraw (^L)
+            // The saved shell already enabled bracketed paste; replay it for
+            // the new browser terminal, then resize and redraw (^L).
+            term.write("\x1b[?2004h");
             size = [term.cols, term.rows];
             send("\x0c");
             fit.observeResize();
