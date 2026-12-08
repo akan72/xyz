@@ -19,6 +19,46 @@ const request = (path: string, accept = "*/*", method = "GET", headers = {}) =>
 const mediaType = (response: Response) => response.headers.get("content-type")?.split(";")[0];
 const vary = (response: Response) => assert.ok(response.headers.get("vary")?.toLowerCase().split(/,\s*/).includes("accept"));
 
+test("Terminal frame is sandboxed and can connect only to its public assets", async () => {
+    const response = await request("/terminal-embed");
+    assert.equal(response.status, 200);
+    const csp = response.headers.get("content-security-policy")!.split(";").map(directive => directive.trim());
+    assert.ok(csp.includes("default-src 'none'"));
+    assert.ok(csp.includes("sandbox allow-scripts"));
+    assert.ok(csp.includes("frame-ancestors 'self'"));
+    assert.ok(csp.includes("worker-src blob:"));
+    assert.deepEqual(csp.filter(directive => directive.startsWith("connect-src ")), [`connect-src ${origin}/terminal-assets/`]);
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    const source = await response.text();
+    const modulePath = parse(source).querySelector('script[type="module"]')?.getAttribute("src");
+    assert.ok(modulePath?.startsWith("/_astro/"));
+    assert.equal((await request(modulePath!, "*/*", "GET", { Origin: "null" })).headers.get("access-control-allow-origin"), "*");
+});
+
+test("Terminal assets can be read from the opaque frame origin", async () => {
+    const assets = [
+        files.find(file => file === "terminal-assets/packs/fs-0.bin"),
+        files.find(file => file === "terminal-assets/packs/nvim-0.bin"),
+        files.find(file => file === "terminal-assets/packs/index.json"),
+        files.find(file => file === "terminal-assets/v86.wasm"),
+    ];
+    for (const file of assets) {
+        assert.ok(file, "Build the terminal assets or supply the endpoint test fixtures");
+        const response = await request("/" + file, "*/*", "HEAD", { Origin: "null" });
+        assert.equal(response.status, 200, file);
+        assert.equal(response.headers.get("access-control-allow-origin"), "*", file);
+        assert.equal(response.headers.get("cache-control"), "public, max-age=86400, stale-while-revalidate=604800", file);
+        assert.equal(response.headers.get("x-content-type-options"), "nosniff", file);
+    }
+});
+
+test("A missing terminal asset returns the static 404, not the Worker's Markdown 404", async () => {
+    const response = await request("/terminal-assets/packs/nonexistent.bin", "text/markdown");
+    assert.equal(response.status, 404);
+    assert.equal(mediaType(response), "text/html");
+    assert.ok((await response.text()).includes("Not found"));
+});
+
 test("HTML pages, aliases, and discovery links", async () => {
     for (const page of pages) {
         const response = await request(page.path, "text/html");

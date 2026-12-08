@@ -11,8 +11,8 @@ const NOT_FOUND_MARKDOWN: &str = "# Page not found\n\nThe requested resource doe
 const CIG_MIN: u32 = 1;
 const CIG_MAX: u32 = 9996;
 
-// All requests pass through the Worker so missing files as well as pages can
-// return Markdown 404s. Existing assets still come from the ASSETS binding.
+// Site routes pass through the Worker for content negotiation and Markdown
+// 404s. Public bundles and VM files are served directly by the asset router.
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     // Route panics to stack trace via wrangler tail
@@ -122,6 +122,23 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
         if let Some(location) = res.headers().get("location")? {
             return Response::redirect_with_status(url.join(&location)?, 301);
         }
+    }
+    if path == "/terminal-embed" {
+        let origin = url.origin().ascii_serialization();
+        let headers = res.headers().clone();
+        headers.set(
+            "content-security-policy",
+            &format!(
+                "default-src 'none'; sandbox allow-scripts; frame-ancestors 'self'; \
+                 base-uri 'none'; form-action 'none'; \
+                 script-src {origin}/_astro/ 'wasm-unsafe-eval'; \
+                 worker-src blob:; \
+                 style-src {origin}/_astro/ 'unsafe-inline'; \
+                 connect-src {origin}/terminal-assets/; font-src {origin}/terminal-assets/"
+            ),
+        )?;
+        headers.set("referrer-policy", "no-referrer")?;
+        return Ok(res.with_headers(headers));
     }
     if read_request && res.status_code() == 404 {
         if markdown {

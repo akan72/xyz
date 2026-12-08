@@ -150,8 +150,14 @@ class WranglerConfigTests(unittest.TestCase):
         self.assertEqual(self.config["name"], "xyz")
 
     def test_missing_files_can_reach_markdown_error_negotiation(self):
-        self.assertIs(self.config["assets"]["run_worker_first"], True)
+        self.assertIn("/*", self.config["assets"]["run_worker_first"])
         self.assertEqual(self.config["assets"]["not_found_handling"], "404-page")
+
+    def test_terminal_downloads_do_not_invoke_the_worker(self):
+        self.assertCountEqual(
+            self.config["assets"]["run_worker_first"],
+            ["/*", "!/_astro/*", "!/terminal-assets/*"],
+        )
 
     def test_turns_on_preview_urls_but_not_production_on_workers_dev(self):
         # A Worker Preview only gets a URL when the Worker has Preview URLs on;
@@ -273,10 +279,12 @@ class WorkflowTests(unittest.TestCase):
         endpoints = workflow.split("  endpoints:\n", 1)[1].split("  deploy:\n", 1)[0]
         deploy = workflow.split("  deploy:\n", 1)[1]
         self.assertIn("actions/upload-artifact@", endpoints)
+        self.assertLess(endpoints.index("terminal/build.sh"), endpoints.index("npm run build"))
+        self.assertNotIn("endpoint test fixture", endpoints)
         self.assertIn("actions/download-artifact@", deploy)
         self.assertIn("path: ${{ runner.temp }}/worker", deploy)
         self.assertIn('mv "$RUNNER_TEMP/worker/$d" "$d"', deploy)
-        for build_step in ("cargo ", "worker-build", "npm run build", "rust-cache", "astro"):
+        for build_step in ("cargo ", "worker-build", "npm run build", "rust-cache", "astro", "terminal/build.sh"):
             self.assertNotIn(build_step, deploy)
         self.assertLess(deploy.index("sh scripts/no-build-config.sh"), deploy.index("secrets."))
         for name in ("Deploy to production", "Deploy PR preview"):

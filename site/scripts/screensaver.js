@@ -124,6 +124,7 @@ function onFrameActivity(e) {
 }
 
 function start() {
+    if (document.querySelector('.terminal-figure iframe')) return resetIdleTimer();
     if (document.hidden) return;
     active = true;
     colorIndex = Math.floor(Math.random() * currentTheme().palette.length);

@@ -14,3 +14,6 @@ src/bin/
 node_modules/
 .astro/
 wrangler.prebuilt.toml
+
+# The terminal demo's VM image, built by terminal/build.sh (too big for git)
+/public/terminal-assets/

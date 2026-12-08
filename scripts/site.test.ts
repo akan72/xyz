@@ -15,7 +15,8 @@ const frontmatter = (file: string) => readFileSync(file, "utf8").split(/^---$/m)
 const dist = (name: string) => readFileSync(`dist/${name}`, "utf8");
 assert.ok(existsSync("dist/index.html"), "build the site first: npm run build");
 
-const htmlFiles = readdirSync("dist", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".html")).sort();
+const htmlFiles = readdirSync("dist", { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".html") && f !== "terminal-embed.html").sort();
 const doc = (file: string) => parse(dist(file));
 const indexable = htmlFiles.filter((f) => !doc(f).querySelector('meta[name="robots"][content*="noindex"]'));
 
@@ -180,6 +181,19 @@ describe("every page", () => {
         // index.md dates the page in its Source line instead
         assert.ok(!dist("index.md").includes("Last updated"));
     });
+});
+
+test("terminal assets are loaded only on demand and the embed has no site shell", () => {
+    const page = doc("terminal.html");
+    assert.equal(page.querySelector(".terminal-figure button")?.text, "Start the terminal");
+    assert.equal(page.querySelector(".keyboard-hint")?.text, "Press Escape, then Tab to return to the Stop button.");
+    assert.equal(page.querySelector("iframe"), null);
+    const embed = doc("terminal-embed.html");
+    assert.equal(embed.querySelector("header"), null);
+    assert.equal(embed.querySelectorAll("script").length, 1);
+    assert.equal(embed.querySelector('meta[name="robots"]')?.getAttribute("content"), "noindex");
+    assert.equal(embed.querySelector('[role="status"]')?.text, "Loading the terminal…");
+    assert.ok(!existsSync("dist/terminal-embed.md"));
 });
 
 describe("machine-readable files", () => {

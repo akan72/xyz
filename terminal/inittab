@@ -1,0 +1,7 @@
+# busybox init (terminal/Dockerfile): set up the VM, then keep the visitor
+# logged in on the virtio console
+::sysinit:/etc/v86-boot
+::respawn:/etc/v86-clock
+hvc0::respawn:/usr/sbin/agetty --autologin visitor --noclear -L hvc0 xterm-256color
+::ctrlaltdel:/usr/bin/busybox reboot
+::shutdown:/usr/bin/busybox umount -a -r

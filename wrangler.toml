@@ -40,9 +40,9 @@ directory = "./dist"
 binding = "ASSETS"
 # Missing paths get 404.html with a 404 status
 not_found_handling = "404-page"
-# All paths run the Worker first for content negotiation, including Markdown
-# 404s for missing files. Existing static files are fetched from ASSETS.
-run_worker_first = true
+# Keep content negotiation on site routes, but serve public bundles and VM
+# downloads directly as static assets, without a billable Worker invocation.
+run_worker_first = ["/*", "!/_astro/*", "!/terminal-assets/*"]
 
 [[r2_buckets]]
 binding = "BUCKET"
