@@ -1,4 +1,5 @@
 import { vmOptions } from "../../terminal/vm-options.ts";
+import { createPackLoader, fetchAsset, fetchBuffer, loadState, parentStartup, terminalAssets } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
 
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
@@ -11,7 +12,7 @@ if (figure) {
     async function run() {
         const started = performance.now();
         status.textContent = "Loading the emulator and VM snapshot…";
-        const files = "/terminal-assets/";
+        const files = terminalAssets;
         // The dotfiles' plugins draw Nerd Font icons; the terminal falls back
         // to this font for them. Loaded before drawing, which measures fonts.
         const symbols = new FontFace("Symbols Nerd Font Mono", `url(${files}SymbolsNerdFontMono-Regular.ttf)`);
@@ -21,7 +22,7 @@ if (figure) {
             import("ghostty-web").then(async ({ Ghostty, Terminal, FitAddon }) => ({
                 ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
             })),
-            loadState(files),
+            loadStartupState(),
             fetchAsset(files + "packs/index.json").then(async (response) => {
                 const index: PackIndex = await response.json();
                 prefetchPack(loadPack, index, "startup-0.bin");
@@ -195,24 +196,18 @@ if (figure) {
     }
 }
 
-async function fetchAsset(url: string) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("Terminal download failed: " + response.status);
-    return response;
-}
-
-async function fetchBuffer(url: string) {
-    return (await fetchAsset(url)).arrayBuffer();
-}
-
-async function loadState(files: string): Promise<ArrayBuffer> {
-    const part = (index: number) => fetchBuffer(files + `state/part-${String(index).padStart(3, "0")}`);
-    const remaining = fetchAsset(files + "state/count.json").then(async (response) => {
-        const count: number = await response.json();
-        return Promise.all(Array.from({ length: count - 1 }, (_, index) => part(index + 1)));
+async function loadStartupState() {
+    if (window.parent === window || location.search !== parentStartup) return loadState();
+    const buffer = await new Promise<ArrayBuffer | null>((resolve) => {
+        const receive = (event: MessageEvent) => {
+            if (event.source !== window.parent || event.origin !== location.origin ||
+                event.data?.type !== "terminal:state") return;
+            window.removeEventListener("message", receive);
+            resolve(event.data.buffer instanceof ArrayBuffer ? event.data.buffer : null);
+        };
+        window.addEventListener("message", receive);
     });
-    const [first, rest] = await Promise.all([part(0), remaining]);
-    return rest.length ? new Blob([first, ...rest]).arrayBuffer() : first;
+    return buffer ?? loadState();
 }
 
 // v86's 9p storage looks up a complete file on a cache miss. The asset
@@ -224,21 +219,6 @@ type FileStorage = {
     zstd_decompress(size: number, compressed: Uint8Array): ArrayBuffer;
 };
 type PackIndex = Record<string, [pack: string, offset: number, length: number]>;
-
-function createPackLoader(url: string) {
-    const packs = new Map<string, Promise<Uint8Array>>();
-    return (pack: string) => {
-        let data = packs.get(pack);
-        packs.delete(pack);
-        if (!data) {
-            data = fetchBuffer(url + pack).then((buffer) => new Uint8Array(buffer));
-            data.catch(() => { if (packs.get(pack) === data) packs.delete(pack); });
-        }
-        packs.set(pack, data);
-        if (packs.size > 3) packs.delete(packs.keys().next().value!);
-        return data;
-    };
-}
 
 type LoadPack = ReturnType<typeof createPackLoader>;
 

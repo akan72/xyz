@@ -3,7 +3,38 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { createPackLoader, loadState } from "../site/scripts/terminal-assets.ts";
 import { packFiles } from "../terminal/pack-files.mjs";
+
+test("snapshot fetches omit credentials and preserve slice order", async (t) => {
+    const controller = new AbortController();
+    const fetched: string[] = [];
+    let finishFirst: (response: Response) => void;
+    t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+        assert.equal(options.credentials, "omit");
+        assert.equal(options.signal, controller.signal);
+        const part = url.split("/").at(-1)!;
+        fetched.push(part);
+        if (part === "part-000") return new Promise<Response>((resolve) => { finishFirst = resolve; });
+        if (part === "count.json") return Response.json(3);
+        if (part === "part-001") return new Response("middle");
+        finishFirst(new Response("start"));
+        return new Response("end");
+    });
+    assert.equal(new TextDecoder().decode(await loadState(controller.signal)), "startmiddleend");
+    assert.deepEqual(fetched, ["part-000", "count.json", "part-001", "part-002"]);
+});
+
+test("startup pack stays resident while other packs cycle through the cache", async (t) => {
+    const fetch = t.mock.method(globalThis, "fetch", async () => new Response("file"));
+    const load = createPackLoader("/packs/");
+    const startup = load("startup-0.bin");
+    for (let i = 0; i < 4; i++) await load(`fs-${i}.bin`);
+    assert.equal(load("startup-0.bin"), startup);
+    assert.equal(fetch.mock.callCount(), 5);
+    await load("fs-0.bin");
+    assert.equal(fetch.mock.callCount(), 6);
+});
 
 test("terminal chunks retain every file without duplicating hot files", (t) => {
     const dir = mkdtempSync(join(tmpdir(), "terminal-packs-"));
