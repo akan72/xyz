@@ -233,8 +233,7 @@ Prerequisites:
 
     rustup target add wasm32-unknown-unknown
     cargo install worker-build
-    npm install -g wrangler
-    npm ci
+    npm ci   # includes the pinned wrangler; run it with npx wrangler
 
 Run against the real R2 bucket:
 
@@ -250,7 +249,12 @@ Open http://localhost:8787
 ## Deploy
 
 Pushes to `master` deploy via GitHub Actions
-(`.github/workflows/deploy.yml`). To deploy manually:
+(`.github/workflows/deploy.yml`). The deploy job never builds: it ships the
+`dist/` and `build/` that the endpoint checks ran against, with
+`wrangler.prebuilt.toml` (`wrangler.toml` without `[build]`, written by
+`scripts/no-build-config.sh`), so no Astro, Cargo or other dependency code
+runs next to the Cloudflare token. wrangler is an exact devDependency, and
+`.npmrc` turns off dependency install scripts. To deploy manually:
 
     wrangler deploy
 

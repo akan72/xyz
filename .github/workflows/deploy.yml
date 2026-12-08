@@ -10,12 +10,10 @@ concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: true
 
-# Pin Wrangler to a single exact version everywhere so CI matches what
-# you'd get running `npx wrangler@${WRANGLER_VERSION}` locally. Worker
-# Previews (`wrangler preview`) need 4.143.1 or later. pr-preview-cleanup.yml
-# pins the same version (scripts/test_previews.py checks they match).
-env:
-  WRANGLER_VERSION: "4.143.1"
+# Wrangler is an exact devDependency (package.json), so every job runs the
+# version and the dependencies package-lock.json pins, with `npx --no wrangler`.
+# Worker Previews (`wrangler preview`) need 4.143.1 or later. .npmrc turns off
+# dependency install scripts, so `npm ci` runs no package code.
 
 jobs:
   rust:
@@ -94,15 +92,14 @@ jobs:
         run: |
           npm ci
           cargo install worker-build --version '^0.8' --locked
-          npm install --prefix /tmp/xyz-wrangler --no-save "wrangler@${WRANGLER_VERSION}"
 
       - name: Verify HTTP endpoints
         run: |
           set -euo pipefail
           worker-build --release
           npm run build
-          node /tmp/xyz-wrangler/node_modules/wrangler/bin/wrangler.js r2 object put cigawrette-packs/cig-collection/1.jpg --file public/assets/cig.jpg --local
-          node /tmp/xyz-wrangler/node_modules/wrangler/bin/wrangler.js dev --local --ip 127.0.0.1 --port 8787 --show-interactive-dev-session=false > /tmp/xyz-dev.log 2>&1 &
+          npx --no wrangler r2 object put cigawrette-packs/cig-collection/1.jpg --file public/assets/cig.jpg --local
+          npx --no wrangler dev --local --ip 127.0.0.1 --port 8787 --show-interactive-dev-session=false > /tmp/xyz-dev.log 2>&1 &
           dev_pid=$!
           trap 'kill "$dev_pid" 2>/dev/null || true' EXIT
           ready=false
@@ -119,6 +116,20 @@ jobs:
           fi
           node scripts/verify-endpoints.ts http://127.0.0.1:8787 --cig-id=1
 
+      # The deploy job ships this build, the one the checks above ran against,
+      # so it never builds and no dependency code runs next to the token.
+      - name: Upload the built Worker
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: worker
+          path: |
+            dist/
+            build/
+          if-no-files-found: error
+          # A dotfile from public/ (.well-known/, .assetsignore) must still ship.
+          include-hidden-files: true
+          retention-days: 1
+
   deploy:
     name: Cloudflare Workers
     needs: [rust, site, endpoints]
@@ -132,32 +143,16 @@ jobs:
       contents: read
       deployments: write
       pull-requests: write
-    # The Cloudflare secrets go only to the two steps that deploy, so
-    # `cargo install` and the cache actions never see them.
+    # The Cloudflare secrets go only to the two steps that deploy. The job
+    # builds nothing: it deploys the endpoints job's build with wrangler from
+    # package-lock.json, and `npm ci --ignore-scripts` runs no install scripts, so the
+    # token never shares a step with Astro, Cargo or other dependency code.
     env:
       WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
-          # The wrangler build runs Astro, which dates pages from git history
-          fetch-depth: 0
           persist-credentials: false
-
-      - name: Add WebAssembly target
-        run: rustup target add wasm32-unknown-unknown
-
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
-
-      - name: Install worker-build
-        run: cargo install worker-build --version '^0.8' --locked
-
-      - name: Cache worker-build binaries
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: ~/.cache/worker-build
-          key: ${{ runner.os }}-worker-build-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-worker-build-
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -165,9 +160,36 @@ jobs:
           node-version: '22'
           cache: npm
 
-      # wrangler's [build] runs `npm run build` (Astro) before worker-build
-      - name: Install npm dependencies
-        run: npm ci
+      # --ignore-scripts here as well as in .npmrc, so a branch that drops
+      # .npmrc still runs no install script in the job with the token.
+      - name: Install wrangler
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # The artifact goes to its own directory and only dist/ and build/ come
+      # out of it, so a tampered artifact can't overwrite node_modules (the
+      # wrangler that gets the token), wrangler.toml or the scripts.
+      - name: Download the built Worker
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: worker
+          path: ${{ runner.temp }}/worker
+
+      - name: Take dist/ and build/ from the artifact
+        run: |
+          set -eu
+          for d in dist build; do
+            if [ -L "$RUNNER_TEMP/worker/$d" ] || [ ! -d "$RUNNER_TEMP/worker/$d" ]; then
+              echo "::error::the artifact has no $d/ directory" >&2
+              exit 1
+            fi
+            rm -rf "$d"
+            mv "$RUNNER_TEMP/worker/$d" "$d"
+          done
+
+      # wrangler runs the [build] command before it deploys, so the deploy
+      # steps use wrangler.prebuilt.toml: wrangler.toml without [build].
+      - name: Write the no-build wrangler config
+        run: sh scripts/no-build-config.sh
 
       # Production: push to the default branch → create-or-update the Worker
       # at its custom domains. `wrangler deploy` creates the script on first
@@ -182,12 +204,12 @@ jobs:
           CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
         run: |
           : "${CLOUDFLARE_EMAIL:?the CLOUDFLARE_EMAIL secret is missing, so the log could show the email of the account that owns the token}"
-          npx --yes "wrangler@${WRANGLER_VERSION}" deploy --config workers/vesta/wrangler.toml --env ""
-          npx --yes "wrangler@${WRANGLER_VERSION}" deploy
+          npx --no wrangler deploy --config workers/vesta/wrangler.toml --env ""
+          npx --no wrangler deploy --config wrangler.prebuilt.toml
 
       # Pull requests: a Worker Preview of the one xyz Worker, named pr-<N>,
-      # at its own pr-<N>-xyz.<subdomain>.workers.dev URL. It builds from
-      # wrangler.toml, whose [previews] block declares the bindings previews
+      # at its own pr-<N>-xyz.<subdomain>.workers.dev URL. It deploys with
+      # wrangler.toml's settings, whose [previews] block declares the bindings previews
       # get; previews never get the [[routes]], so a PR can't take the custom
       # domains or ship production. pr-preview-cleanup.yml deletes the
       # Preview when the PR closes.
@@ -206,7 +228,7 @@ jobs:
         run: |
           set -euo pipefail
           : "${CLOUDFLARE_EMAIL:?the CLOUDFLARE_EMAIL secret is missing, so the log could show the email of the account that owns the token}"
-          npx --yes "wrangler@${WRANGLER_VERSION}" preview --name "pr-${PR_NUMBER}" --json | tee /tmp/preview.log
+          npx --no wrangler preview --config wrangler.prebuilt.toml --name "pr-${PR_NUMBER}" --json | tee /tmp/preview.log
           URL="$(sh scripts/preview-url.sh /tmp/preview.log)"
           echo "preview_name=pr-${PR_NUMBER}" >>"$GITHUB_OUTPUT"
           echo "preview_url=${URL}" >>"$GITHUB_OUTPUT"
