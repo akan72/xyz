@@ -1,5 +1,6 @@
 ---
 import Page from "../layouts/Page.astro";
+import { terminalAssetVersion } from "../lib/terminal-asset-version.ts";
 ---
 <Page title="Terminal | alexkan.xyz" description="My dotfiles, running on Linux inside your browser tab.">
     <h1>Terminal</h1>
@@ -8,7 +9,7 @@ import Page from "../layouts/Page.astro";
         running in this tab: zsh with oh-my-zsh, tmux, and Neovim with my plugins. The VM has no network,
         and what you type stays in your browser. Stop the terminal or leave the page to discard your changes.
     </p>
-    <figure class="terminal-figure">
+    <figure class="terminal-figure" data-asset-version={terminalAssetVersion}>
         <div class="bar">
             <button type="button" class="start">Start the terminal</button>
         </div>
@@ -22,8 +23,9 @@ import Page from "../layouts/Page.astro";
 <script>
     import { loadState, parentStartup } from "../scripts/terminal-assets.ts";
 
-    const figure = document.querySelector(".terminal-figure")!;
+    const figure = document.querySelector<HTMLElement>(".terminal-figure")!;
     const button = figure.querySelector("button")!;
+    const version = figure.dataset.assetVersion ?? "";
     let frame: HTMLIFrameElement | undefined;
     let download: AbortController | undefined;
     function start() {
@@ -32,7 +34,7 @@ import Page from "../layouts/Page.astro";
         const controller = download = new AbortController();
         // Fetch public state under the page's origin so it can use the browser
         // cache across new opaque-origin frames. The frame does not choose what to fetch.
-        const state = loadState(controller.signal).catch(() => null);
+        const state = loadState(version, controller.signal).catch(() => null);
         current.title = "Dotfiles terminal";
         current.setAttribute("sandbox", "allow-scripts");
         current.referrerPolicy = "no-referrer";
@@ -40,7 +42,7 @@ import Page from "../layouts/Page.astro";
         current.addEventListener("load", async () => {
             const buffer = await state;
             if (frame === current) current.contentWindow?.postMessage(
-                { type: "terminal:state", buffer }, "*", buffer ? [buffer] : [],
+                { type: "terminal:state", version, buffer }, "*", buffer ? [buffer] : [],
             );
         }, { once: true });
         figure.querySelector("figcaption")!.before(current);

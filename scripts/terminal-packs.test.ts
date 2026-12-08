@@ -6,14 +6,15 @@ import { test } from "node:test";
 import { createPackLoader, loadStartupState, loadState, parentStartup } from "../site/scripts/terminal-assets.ts";
 import { packFiles } from "../terminal/pack-files.mjs";
 
-test("snapshot fetches omit credentials and preserve slice order", async (t) => {
+test("snapshot fetches use one version, omit credentials and preserve slice order", async (t) => {
     const controller = new AbortController();
     const fetched: string[] = [];
     let finishFirst: (response: Response) => void;
     t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
         assert.equal(options.credentials, "omit");
         assert.equal(options.signal, controller.signal);
-        const part = url.split("/").at(-1)!;
+        const [part, query] = url.split("/").at(-1)!.split("?");
+        assert.equal(query, "v=test-version");
         fetched.push(part);
         if (part === "part-000") return new Promise<Response>((resolve) => { finishFirst = resolve; });
         if (part === "count.json") return Response.json(3);
@@ -21,7 +22,7 @@ test("snapshot fetches omit credentials and preserve slice order", async (t) => 
         finishFirst(new Response("start"));
         return new Response("end");
     });
-    assert.equal(new TextDecoder().decode(await loadState(controller.signal)), "startmiddleend");
+    assert.equal(new TextDecoder().decode(await loadState("test-version", controller.signal)), "startmiddleend");
     assert.deepEqual(fetched, ["part-000", "count.json", "part-001", "part-002"]);
 });
 
@@ -33,9 +34,9 @@ test("missing parent snapshot falls back once and ignores a late message", async
     const removeListener = t.mock.method(frame, "removeEventListener");
     const part = Promise.withResolvers<Response>();
     const fetch = t.mock.method(globalThis, "fetch", async (url: string) =>
-        url.endsWith("count.json") ? Response.json(1) : part.promise);
+        url.endsWith("count.json?v=test-version") ? Response.json(1) : part.promise);
 
-    const state = loadStartupState(frame as unknown as Window);
+    const state = loadStartupState(frame as unknown as Window, "test-version");
     t.mock.timers.tick(4999);
     assert.equal(fetch.mock.callCount(), 0);
     t.mock.timers.tick(1);
@@ -43,20 +44,37 @@ test("missing parent snapshot falls back once and ignores a late message", async
     assert.equal(removeListener.mock.callCount(), 1);
     assert.equal(fetch.mock.callCount(), 2);
     frame.dispatchEvent(Object.assign(new Event("message"), {
-        source: parent, origin, data: { type: "terminal:state", buffer: new ArrayBuffer(0) },
+        source: parent, origin, data: { type: "terminal:state", version: "test-version", buffer: new ArrayBuffer(0) },
     }));
     part.resolve(new Response("fallback"));
     assert.equal(new TextDecoder().decode(await state), "fallback");
     assert.equal(fetch.mock.callCount(), 2);
 });
 
+test("iframe rejects a parent snapshot from a different asset version", async (t) => {
+    const origin = "https://example.com";
+    const parent = new EventTarget();
+    const frame = Object.assign(new EventTarget(), { parent, location: { origin, search: parentStartup } });
+    t.mock.method(globalThis, "fetch", async (url: string) => {
+        assert.ok(url.endsWith("?v=current"));
+        return url.includes("/count.json") ? Response.json(1) : new Response("current");
+    });
+
+    const state = loadStartupState(frame as unknown as Window, "current");
+    frame.dispatchEvent(Object.assign(new Event("message"), {
+        source: parent, origin, data: { type: "terminal:state", version: "old", buffer: new ArrayBuffer(0) },
+    }));
+    assert.equal(new TextDecoder().decode(await state), "current");
+});
+
 test("startup pack stays resident while other packs cycle through the cache", async (t) => {
     const fetch = t.mock.method(globalThis, "fetch", async () => new Response("file"));
-    const load = createPackLoader("/packs/");
+    const load = createPackLoader("/packs/", "test-version");
     const startup = load("startup-0.bin");
     for (let i = 0; i < 4; i++) await load(`fs-${i}.bin`);
     assert.equal(load("startup-0.bin"), startup);
     assert.equal(fetch.mock.callCount(), 5);
+    assert.equal(fetch.mock.calls[0].arguments[0], "/packs/startup-0.bin?v=test-version");
     await load("fs-0.bin");
     assert.equal(fetch.mock.callCount(), 6);
 });

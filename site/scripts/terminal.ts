@@ -1,5 +1,5 @@
 import { vmOptions } from "../../terminal/vm-options.ts";
-import { createPackLoader, fetchAsset, fetchBuffer, loadStartupState, terminalAssets } from "./terminal-assets.ts";
+import { createPackLoader, fetchAsset, fetchBuffer, loadStartupState, terminalAssets, versionedAsset } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
 
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
@@ -13,22 +13,23 @@ if (figure) {
         const started = performance.now();
         status.textContent = "Loading the emulator and VM snapshot…";
         const files = terminalAssets;
+        const version = figure!.dataset.assetVersion ?? "";
         // The dotfiles' plugins draw Nerd Font icons; the terminal falls back
         // to this font for them. Loaded before drawing, which measures fonts.
         const symbols = new FontFace("Symbols Nerd Font Mono", `url(${files}SymbolsNerdFontMono-Regular.ttf)`);
-        const loadPack = createPackLoader(files + "packs/");
+        const loadPack = createPackLoader(files + "packs/", version);
         const [{ V86 }, { ghostty, Terminal, FitAddon }, state, packIndex, wasm, bios, vgaBios] = await Promise.all([
             import("v86"),
             import("ghostty-web").then(async ({ Ghostty, Terminal, FitAddon }) => ({
                 ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
             })),
-            loadStartupState(window),
-            fetchAsset(files + "packs/index.json").then(async (response) => {
+            loadStartupState(window, version),
+            fetchAsset(versionedAsset(files + "packs/index.json", version)).then(async (response) => {
                 const index: PackIndex = await response.json();
                 prefetchPack(loadPack, index, "startup-0.bin");
                 return index;
             }),
-            WebAssembly.compileStreaming(fetchAsset(files + "v86.wasm")),
+            WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version))),
             fetchBuffer(files + "seabios.bin"),
             fetchBuffer(files + "vgabios.bin"),
             symbols.load().then((font) => document.fonts.add(font)),

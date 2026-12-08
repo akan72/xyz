@@ -12,12 +12,17 @@ export async function fetchBuffer(url: string, options?: RequestInit) {
     return (await fetchAsset(url, options)).arrayBuffer();
 }
 
-export async function loadState(signal?: AbortSignal): Promise<ArrayBuffer> {
+export function versionedAsset(url: string, version: string) {
+    return version ? url + "?v=" + version : url;
+}
+
+export async function loadState(version: string, signal?: AbortSignal): Promise<ArrayBuffer> {
     const files = terminalAssets + "state/";
     const options: RequestInit = { credentials: "omit", signal };
-    const part = (index: number) => fetchBuffer(files + `part-${String(index).padStart(3, "0")}`, options);
+    const part = (index: number) =>
+        fetchBuffer(versionedAsset(files + `part-${String(index).padStart(3, "0")}`, version), options);
     const initial = part(0);
-    const remaining = fetchAsset(files + "count.json", options).then(async (response) => {
+    const remaining = fetchAsset(versionedAsset(files + "count.json", version), options).then(async (response) => {
         const count: number = await response.json();
         return Promise.all(Array.from({ length: count - 1 }, (_, index) => part(index + 1)));
     });
@@ -33,8 +38,8 @@ export async function loadState(signal?: AbortSignal): Promise<ArrayBuffer> {
     return state.buffer;
 }
 
-export async function loadStartupState(frame: Window): Promise<ArrayBuffer> {
-    if (frame.parent === frame || frame.location.search !== parentStartup) return loadState();
+export async function loadStartupState(frame: Window, version: string): Promise<ArrayBuffer> {
+    if (frame.parent === frame || frame.location.search !== parentStartup) return loadState(version);
     const buffer = await new Promise<ArrayBuffer | null>((resolve) => {
         const finish = (buffer: ArrayBuffer | null) => {
             clearTimeout(timeout);
@@ -44,15 +49,15 @@ export async function loadStartupState(frame: Window): Promise<ArrayBuffer> {
         const receive = (event: MessageEvent) => {
             if (event.source !== frame.parent || event.origin !== frame.location.origin ||
                 event.data?.type !== "terminal:state") return;
-            finish(event.data.buffer instanceof ArrayBuffer ? event.data.buffer : null);
+            finish(event.data.version === version && event.data.buffer instanceof ArrayBuffer ? event.data.buffer : null);
         };
         const timeout = setTimeout(() => finish(null), parentStateTimeoutMs);
         frame.addEventListener("message", receive);
     });
-    return buffer ?? loadState();
+    return buffer ?? loadState(version);
 }
 
-export function createPackLoader(url: string) {
+export function createPackLoader(url: string, version: string) {
     const startup = new Map<string, Promise<Uint8Array>>();
     const recent = new Map<string, Promise<Uint8Array>>();
     return (pack: string) => {
@@ -60,7 +65,7 @@ export function createPackLoader(url: string) {
         let data = cache.get(pack);
         cache.delete(pack);
         if (!data) {
-            data = fetchBuffer(url + pack).then((buffer) => new Uint8Array(buffer));
+            data = fetchBuffer(versionedAsset(url + pack, version)).then((buffer) => new Uint8Array(buffer));
             data.catch(() => { if (cache.get(pack) === data) cache.delete(pack); });
         }
         cache.set(pack, data);
