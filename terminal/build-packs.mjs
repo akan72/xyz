@@ -35,9 +35,14 @@ const PACKS = [
     { name: "git", run: () => command("cd ~/dotfiles && gl && cd", /Public demo dotfiles/) },
     {
         name: "tutor", run: async () => {
+            await command("test -S /tmp/vimtutor-preload/socket && test -d /tmp/vimtutor-preload/ready && printf 'tutor-%s\\n' preloaded", /tutor-preloaded/);
             await command("vimtutor", /Welcome to the Neovim Tutorial/);
-            press(":exe 'edit' stdpath('config')..'/init.lua' | lua assert(vim.fn.expand('%:p') == vim.env.XDG_CONFIG_HOME .. '/nvim/init.lua'); print('tutor-config-' .. 'isolated')\r");
+            press(":exe 'edit' stdpath('config')..'/init.lua' | lua assert(vim.env.XDG_CONFIG_HOME == '/tmp/vimtutor-preload'); assert(vim.fn.expand('%:p') == vim.env.XDG_CONFIG_HOME .. '/nvim/init.lua'); print('tutor-config-' .. 'isolated')\r");
             await settle(/tutor-config-isolated/);
+            press(":q!\r");
+            await settle(PROMPT);
+            await command("test ! -e /tmp/vimtutor-preload && printf 'tutor-%s\\n' cleaned", /tutor-cleaned/);
+            await command("vimtutor", /Welcome to the Neovim Tutorial/);
             press(":q!\r");
             await settle(PROMPT);
         },
