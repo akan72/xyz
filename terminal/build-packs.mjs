@@ -33,6 +33,13 @@ const PACKS = [
         },
     },
     { name: "git", run: () => command("cd ~/dotfiles && gl && cd", /Public demo dotfiles/) },
+    {
+        name: "tutor", run: async () => {
+            await command("vimtutor", /Welcome to the Neovim Tutorial/);
+            press(":q!\r");
+            await settle(PROMPT);
+        },
+    },
 ];
 
 const emulator = new V86({
@@ -119,7 +126,7 @@ emulator.add_listener("emulator-loaded", async () => {
     await command('test "$LANG" = C.UTF-8 && test "$(git config user.email)" = demo@example.invalid && test "$(git config core.pager)" = cat && printf "guest-%s\\n" ok', /guest-ok/);
     await command('test "$(ls /sys/class/net)" = lo && printf "guest-%s\\n" offline', /guest-offline/);
     await command('nvim --headless "+lua assert(vim.g.colors_name == \'gruvbox\'); print(\'nvim-\' .. vim.g.colors_name)" +qa', /nvim-gruvbox/);
-    console.log("Demo restored with full-height Neovim on the left and two equal-height shells on the right, with the upper shell focused. Guest has only loopback; Neovim loaded gruvbox.");
+    console.log("Demo restored with full-height Neovim on the left and two equal-height shells on the right, with the upper shell focused. Guest has only loopback; Neovim loaded gruvbox and vimtutor opened the built-in tutorial.");
     emulator.stop();
 
     mkdirSync(dir + "packs");

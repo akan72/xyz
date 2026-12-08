@@ -7,6 +7,8 @@ Security Policy allowing downloads only from the public terminal asset path.
 Stopping the terminal or leaving the page discards the guest's writes.
 The demo starts in tmux with `~/test.md` open in a full-height Neovim pane on
 the left and two equal-height zsh panes on the right. The upper shell is focused.
+Run `vimtutor` in a shell to open Neovim's original interactive tutorial offline,
+without loading the demo's editor configuration.
 
 The guest installs a pinned, allowlisted snapshot of Alex's public shell, tmux,
 Git and Neovim configuration with its plugins. No host home directory,
