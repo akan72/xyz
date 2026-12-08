@@ -12,6 +12,7 @@ test("terminal chunks retain every file without duplicating hot files", (t) => {
     mkdirSync(flat);
     mkdirSync(packs);
     const files = {
+        "redraw.zst": Buffer.from("prompt redraw"),
         "nvim.zst": Buffer.from("hot file"),
         "shared.zst": Buffer.from("shared"),
         "cold.zst": Buffer.alloc(2 * 1024 ** 2 - 1, 0xaa),
@@ -19,13 +20,16 @@ test("terminal chunks retain every file without duplicating hot files", (t) => {
     };
     for (const [name, bytes] of Object.entries(files)) writeFileSync(join(flat, name), bytes);
     packFiles(flat, packs, [
+        { name: "startup", files: ["redraw.zst"] },
+        { name: "shell", files: ["redraw.zst"] },
         { name: "nvim", files: ["nvim.zst", "shared.zst"] },
         { name: "tmux", files: ["shared.zst"] },
     ], []);
 
     const index: Record<string, [string, number, number]> = JSON.parse(readFileSync(join(packs, "index.json"), "utf8"));
     assert.deepEqual(Object.keys(index).sort(), Object.keys(files).sort());
-    assert.deepEqual(readdirSync(packs).sort(), ["fs-0.bin", "fs-1.bin", "index.json", "nvim-0.bin"]);
+    assert.equal(index["redraw.zst"][0], "startup-0.bin");
+    assert.deepEqual(readdirSync(packs).sort(), ["fs-0.bin", "fs-1.bin", "index.json", "nvim-0.bin", "startup-0.bin"]);
     for (const [name, bytes] of Object.entries(files)) {
         const [file, offset, length] = index[name];
         assert.deepEqual(readFileSync(join(packs, file)).subarray(offset, offset + length), bytes);
