@@ -8,7 +8,9 @@ Both shells start here.
 - `gl` shows Git history.
 - `nvim zshrc` opens the shell config.
 
-Switch panes: click, or Ctrl+A then h/j/k/l.
+To switch panes:
+Ctrl+A then h/j/k/l
 
-The VM is offline. Stop it or leave
-the page to discard your changes.
+The VM is offline.
+Stop or leave to
+discard changes.
