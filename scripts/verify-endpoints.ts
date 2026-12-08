@@ -41,6 +41,7 @@ test("Terminal assets can be read from the opaque frame origin", async () => {
         files.find(file => file === "terminal-assets/packs/nvim-0.bin"),
         files.find(file => file === "terminal-assets/packs/index.json"),
         files.find(file => file === "terminal-assets/v86.wasm"),
+        files.find(file => file === "terminal-assets/SymbolsNerdFontMono-Regular.ttf"),
     ];
     for (const file of assets) {
         assert.ok(file, "Build the terminal assets or supply the endpoint test fixtures");

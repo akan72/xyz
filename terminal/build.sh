@@ -51,6 +51,7 @@ NERD_FONTS_SHA256=8e617904b980fe3648a4b116808788fe50c99d2d495376cb7c0badbd8a564c
 curl -fsSL "https://github.com/ryanoasis/nerd-fonts/releases/download/$NERD_FONTS/NerdFontsSymbolsOnly.zip" -o "$WORK/symbols.zip"
 echo "$NERD_FONTS_SHA256  $WORK/symbols.zip" | sha256sum -c -
 unzip -q "$WORK/symbols.zip" SymbolsNerdFontMono-Regular.ttf -d "$WORK/assets"
+unzip -p "$WORK/symbols.zip" LICENSE > "$WORK/assets/nerd-fonts-license.txt"
 
 node build-state.mjs "$WORK/assets"
 node build-packs.mjs "$WORK/assets"

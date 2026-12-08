@@ -1,10 +1,11 @@
 if [[ -o interactive && -z $TMUX && $(tty) == /dev/hvc0 ]]; then
+    cd "$HOME/dotfiles" || return
     # Create the demo before sourcing the default session hook, and replace
     # after-new-window's fixed-size splits so Ctrl+A c fits browser widths.
-    tmux -f /dev/null new-session -s demo -c "$HOME" \
-        'exec nvim -c "autocmd VimEnter * ++once NvimTreeClose" -c "setlocal wrap linebreak" "$HOME/test.md"' \; \
+    tmux -f /dev/null new-session -s demo -c "$PWD" \
+        'exec nvim -c "setlocal wrap linebreak nonumber norelativenumber signcolumn=no" test.md' \; \
         source-file "$HOME/.tmux.conf" \; \
         set-hook -g after-new-window 'split-window -h -c "#{pane_current_path}" ; split-window -v -d -c "#{pane_current_path}" ; select-pane -L' \; \
-        split-window -h -c "$HOME" \; \
-        split-window -v -d -c "$HOME"
+        split-window -h -c "$PWD" \; \
+        split-window -v -d -c "$PWD"
 fi
