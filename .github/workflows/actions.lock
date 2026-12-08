@@ -4,6 +4,7 @@
 version: 'v0.0.3'
 workflows:
     '.github/workflows/deploy.yml':
+        - 'actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830'
         - 'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5'
         - 'actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c'
         - 'actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b'
@@ -15,6 +16,11 @@ workflows:
         - 'actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b'
         - 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020'
 dependencies:
+    'actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830':
+        ref: 'v4.3.0'
+        commit: 'sha1-0057852bfaa89a56745cba8c7296529d2fc39830'
+        owner_id: 44036562
+        repo_id: 215566462
     'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5':
         ref: 'v4.3.1'
         commit: 'sha1-34e114876b0b11c390a56381ad16ebd13914f8d5'
