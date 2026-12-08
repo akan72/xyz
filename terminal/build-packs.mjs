@@ -126,6 +126,19 @@ emulator.add_listener("emulator-loaded", async () => {
     await command('test "$(ls /sys/class/net)" = lo && printf "guest-%s\\n" offline', /guest-offline/);
     await command('nvim --headless "+lua assert(vim.g.colors_name == \'gruvbox\'); print(\'nvim-\' .. vim.g.colors_name)" +qa', /nvim-gruvbox/);
     console.log("Demo restored in ~/dotfiles with a wrapping Neovim guide beside the icon-bearing file tree in the wider left pane. The two shells on the right are equal-height, with the upper shell focused. Git is clean; the guest has only loopback; Neovim loaded gruvbox.");
+
+    const widths = /(\d+),(\d+),(\d+);/;
+    for (const cols of [50, 160]) {
+        terminal.resize(cols, 40);
+        press("\x01r");
+        await settle();
+        await command(`printf '%s;\\n' "$(tmux list-panes -F '#{pane_width}' | paste -sd,)"`, widths);
+        const [left, upperRight, lowerRight] = screen().match(widths).slice(1).map(Number);
+        if (left !== Math.floor(cols * 0.65) || upperRight !== lowerRight || left + upperRight + 1 !== cols) {
+            throw new Error(`Unexpected pane widths at ${cols} columns: ${left}, ${upperRight}, ${lowerRight}`);
+        }
+        console.log(`At ${cols} columns: guide ${left}, shells ${upperRight} each.`);
+    }
     emulator.stop();
 
     mkdirSync(dir + "packs");
