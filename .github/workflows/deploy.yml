@@ -148,16 +148,17 @@ jobs:
     name: Cloudflare Workers
     needs: [rust, site, endpoints]
     runs-on: ubuntu-latest
-    # Secrets aren't exposed to PRs from forks; skip deploy there.
-    if: |
-      github.event_name == 'push' ||
-      (github.event_name == 'pull_request' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+    # Pushes only. Pull requests run this workflow from their own branch and
+    # could change any step here, so they get no Cloudflare secrets:
+    # pr-preview.yml deploys their previews from the default branch's files.
+    if: github.event_name == 'push'
+    # The Cloudflare secrets live in the `cloudflare` environment, which only
+    # the master branch can use.
+    environment: cloudflare
     permissions:
       contents: read
       deployments: write
-      pull-requests: write
-    # The Cloudflare secrets go only to the two steps that deploy. The job
+    # The Cloudflare secrets go only to the step that deploys. The job
     # builds nothing: it deploys the endpoints job's build with wrangler from
     # package-lock.json, and `npm ci --ignore-scripts` runs no install scripts, so the
     # token never shares a step with Astro, Cargo or other dependency code.
@@ -214,82 +215,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # Masks the token owner's email, as in the preview step.
-          CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
-        run: |
-          : "${CLOUDFLARE_EMAIL:?the CLOUDFLARE_EMAIL secret is missing, so the log could show the email of the account that owns the token}"
-          npx --no wrangler deploy --config workers/vesta/wrangler.toml --env ""
-          npx --no wrangler deploy --config wrangler.prebuilt.toml
-
-      # Pull requests: a Worker Preview of the one xyz Worker, named pr-<N>,
-      # at its own pr-<N>-xyz.<subdomain>.workers.dev URL. It deploys with
-      # wrangler.toml's settings, whose [previews] block declares the bindings previews
-      # get; previews never get the [[routes]], so a PR can't take the custom
-      # domains or ship production. pr-preview-cleanup.yml deletes the
-      # Preview when the PR closes.
-      - name: Deploy PR preview
-        id: preview
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # wrangler names the email of the account that owns the token, in
           # its JSON and after an authentication error, and these logs are
           # public. GitHub masks a secret anywhere in the log of a job that
           # uses it.
           CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          set -euo pipefail
           : "${CLOUDFLARE_EMAIL:?the CLOUDFLARE_EMAIL secret is missing, so the log could show the email of the account that owns the token}"
-          npx --no wrangler preview --config wrangler.prebuilt.toml --name "pr-${PR_NUMBER}" --json | tee /tmp/preview.log
-          URL="$(sh scripts/preview-url.sh /tmp/preview.log)"
-          echo "preview_name=pr-${PR_NUMBER}" >>"$GITHUB_OUTPUT"
-          echo "preview_url=${URL}" >>"$GITHUB_OUTPUT"
-          echo "::notice::Preview at ${URL}"
-
-      - name: Comment preview URL on PR
-        if: github.event_name == 'pull_request' && steps.preview.outputs.preview_url
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
-        env:
-          PREVIEW_URL: ${{ steps.preview.outputs.preview_url }}
-          PREVIEW_NAME: ${{ steps.preview.outputs.preview_name }}
-        with:
-          script: |
-            const marker = '<!-- preview-deployment -->';
-            const previewUrl = process.env.PREVIEW_URL;
-            const previewName = process.env.PREVIEW_NAME;
-            const sha = context.payload.pull_request.head.sha.substring(0, 7);
-            const body = [
-              marker,
-              '### Cloudflare Workers preview',
-              '',
-              `Preview deployed for commit \`${sha}\`:`,
-              '',
-              `- URL: ${previewUrl}`,
-              `- Preview: \`${previewName}\` of the \`xyz\` Worker`,
-              '',
-              'This preview environment will be deleted when the PR is closed.',
-            ].join('\n');
-
-            const { data: comments } = await github.rest.issues.listComments({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-            });
-            const existing = comments.find(c => c.body && c.body.includes(marker));
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-                body,
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-                body,
-              });
-            }
+          npx --no wrangler deploy --config workers/vesta/wrangler.toml --env ""
+          npx --no wrangler deploy --config wrangler.prebuilt.toml
