@@ -65,10 +65,15 @@ if (figure) {
             const releaseFocus = escapePressed && event.key === "Tab" &&
                 !event.ctrlKey && !event.altKey && !event.metaKey;
             escapePressed = event.key === "Escape";
-            if (releaseFocus) window.parent.postMessage("terminal:release-focus", window.location.origin);
+            if (releaseFocus) window.parent.postMessage("terminal:release-focus", "*");
             return releaseFocus;
         });
+        window.addEventListener("focus", () => term.focus());
+        window.addEventListener("message", (event) => {
+            if (event.source === window.parent && event.data === "terminal:focus") term.focus();
+        });
         fit.fit();
+        term.focus();
 
         const emulator = new V86({
             ...vmOptions(files),
@@ -151,6 +156,7 @@ if (figure) {
             send("\x0c");
             fit.observeResize();
             term.focus();
+            window.parent.postMessage("terminal:ready", "*");
             const seconds = ((performance.now() - started) / 1000).toFixed(1);
             status.textContent = `Running, started in ${seconds} s. It stops when you leave the page.`;
             figure!.dataset.startedMs = String(Math.round(performance.now() - started));
