@@ -41,7 +41,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         if (ready === -1 || !text.slice(ready + "shell-ready".length).includes("➜")) return;
         phase = "tutor";
         output = "";
-        terminal.key(" (VIMTUTOR_PRELOAD=1 vimtutor </dev/null >/dev/null 2>&1 &) && until [[ -d /tmp/vimtutor-preload/ready ]]; do sleep 1; done; printf 'tutor-%s\\n' ready\r");
+        terminal.key(" (for slot in 1 2; do VIMTUTOR_PRELOAD=$slot vimtutor </dev/null >/dev/null 2>&1 & done) && until [[ -d /tmp/vimtutor-preload-1/ready && -d /tmp/vimtutor-preload-2/ready ]]; do sleep 1; done; printf 'tutor-%s\\n' ready\r");
         return;
     }
     if (phase === "tutor") {

@@ -35,14 +35,15 @@ const PACKS = [
     { name: "git", run: () => command("cd ~/dotfiles && gl && cd", /Public demo dotfiles/) },
     {
         name: "tutor", run: async () => {
-            await command("test -S /tmp/vimtutor-preload/socket && test -d /tmp/vimtutor-preload/ready && printf 'tutor-%s\\n' preloaded", /tutor-preloaded/);
+            await command("test -d /tmp/vimtutor-preload-1/ready && test -d /tmp/vimtutor-preload-2/ready && printf 'tutor-%s\\n' preloaded", /tutor-preloaded/);
             await command("vimtutor", /Welcome to the Neovim Tutorial/);
-            press(":exe 'edit' stdpath('config')..'/init.lua' | lua assert(vim.env.XDG_CONFIG_HOME == '/tmp/vimtutor-preload'); assert(vim.fn.expand('%:p') == vim.env.XDG_CONFIG_HOME .. '/nvim/init.lua'); print('tutor-config-' .. 'isolated')\r");
+            press(":exe 'edit' stdpath('config')..'/init.lua' | lua assert(vim.env.XDG_CONFIG_HOME == '/tmp/vimtutor-preload-1'); assert(vim.fn.expand('%:p') == vim.env.XDG_CONFIG_HOME .. '/nvim/init.lua'); vim.fn.mkdir(vim.fn.stdpath('config'), 'p'); vim.fn.writefile({'first lesson'}, vim.fn.expand('%:p')); print('tutor-config-' .. 'isolated')\r");
             await settle(/tutor-config-isolated/);
             press(":q!\r");
             await settle(PROMPT);
-            await command("test ! -e /tmp/vimtutor-preload && printf 'tutor-%s\\n' cleaned", /tutor-cleaned/);
             await command("vimtutor", /Welcome to the Neovim Tutorial/);
+            press(":lua assert(vim.env.XDG_CONFIG_HOME:match('^/tmp/vimtutor%-preload%-%d$')); assert(vim.fn.filereadable(vim.fn.stdpath('config') .. '/init.lua') == 0); print('tutor-config-' .. 'fresh')\r");
+            await settle(/tutor-config-fresh/);
             press(":q!\r");
             await settle(PROMPT);
         },

@@ -1,18 +1,27 @@
 #!/bin/sh
 preload=/tmp/vimtutor-preload
-if [ "${VIMTUTOR_PRELOAD:-}" = 1 ]; then
+case "${VIMTUTOR_PRELOAD:-}" in
+1|2)
+    config_home=$preload-$VIMTUTOR_PRELOAD
     unset VIMTUTOR_PRELOAD
-    mkdir -m 700 -- "$preload" || exit 1
-    config_home=$preload
-    set -- --headless --listen "$preload/socket" --clean +Tutor "+call mkdir('$preload/ready')"
-else
-    if [ -t 0 ] && [ -t 1 ] && [ "$PWD" = "$HOME" ] && [ "${LANG:-}" = C.UTF-8 ] &&
-        [ -z "${LC_ALL:-}${LC_MESSAGES:-}${VIM:-}${VIMRUNTIME:-}" ] &&
-        [ -S "$preload/socket" ] && rmdir -- "$preload/ready" 2>/dev/null; then
-        exec nvim --server "$preload/socket" --remote-ui
-    fi
-    config_home=$(mktemp -d) || exit 1
-    set -- --clean +Tutor
+    while mkdir -m 700 -- "$config_home"; do
+        trap 'rm -rf -- "$config_home"' EXIT
+        XDG_CONFIG_HOME="$config_home" nvim --headless --listen "$config_home/socket" --clean +Tutor "+call mkdir('$config_home/ready')"
+        [ -d "$config_home/claimed" ] || exit 1
+        rm -rf -- "$config_home"
+        trap - EXIT
+    done
+    exit 1
+    ;;
+esac
+if [ -t 0 ] && [ -t 1 ] && [ "$PWD" = "$HOME" ] && [ "${LANG:-}" = C.UTF-8 ] &&
+    [ -z "${LC_ALL:-}${LC_MESSAGES:-}${VIM:-}${VIMRUNTIME:-}" ]; then
+    for candidate in "$preload-1" "$preload-2"; do
+        if [ -S "$candidate/socket" ] && mv -T -- "$candidate/ready" "$candidate/claimed" 2>/dev/null; then
+            exec nvim --server "$candidate/socket" --remote-ui
+        fi
+    done
 fi
+config_home=$(mktemp -d) || exit 1
 trap 'rm -rf -- "$config_home"' EXIT
-XDG_CONFIG_HOME="$config_home" nvim "$@"
+XDG_CONFIG_HOME="$config_home" nvim --clean +Tutor
