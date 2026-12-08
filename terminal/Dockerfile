@@ -93,6 +93,8 @@ RUN --network=none printf "%s\n" "export LANG=C.UTF-8 COLORTERM=truecolor" >> /e
 COPY motd /etc/motd
 
 COPY --from=dotfiles --chown=1000:1000 /home/visitor/ /home/visitor/
+COPY --chown=1000:1000 zlogin /home/visitor/.zlogin
+COPY --chown=1000:1000 test.md /home/visitor/test.md
 USER visitor
 WORKDIR /home/visitor
 RUN --network=none chmod 0700 . && zsh -lic :

@@ -11,7 +11,6 @@ import Page from "../layouts/Page.astro";
     <figure class="terminal-figure">
         <div class="bar">
             <button type="button" class="start">Start the terminal</button>
-            <span>Downloads demo files on demand.</span>
         </div>
         <p class="keyboard-hint">Press Escape, then Tab to return to the Stop button.</p>
         <figcaption>
@@ -24,13 +23,8 @@ import Page from "../layouts/Page.astro";
     const figure = document.querySelector(".terminal-figure")!;
     const button = figure.querySelector("button")!;
     let frame: HTMLIFrameElement | undefined;
-    function stop() {
-        frame?.remove();
-        frame = undefined;
-        button.textContent = "Start the terminal";
-    }
-    button.addEventListener("click", () => {
-        if (frame) return stop();
+    function start() {
+        if (frame) return;
         frame = document.createElement("iframe");
         frame.title = "Dotfiles terminal";
         frame.setAttribute("sandbox", "allow-scripts");
@@ -39,6 +33,15 @@ import Page from "../layouts/Page.astro";
         figure.querySelector("figcaption")!.before(frame);
         frame.focus();
         button.textContent = "Stop the terminal";
+    }
+    function stop() {
+        frame?.remove();
+        frame = undefined;
+        button.textContent = "Start the terminal";
+    }
+    button.addEventListener("click", () => {
+        if (frame) stop();
+        else start();
     });
     window.addEventListener("message", (event) => {
         if (!frame || event.source !== frame.contentWindow || event.origin !== "null") return;
@@ -52,6 +55,10 @@ import Page from "../layouts/Page.astro";
         }
     });
     window.addEventListener("pagehide", stop);
+    window.addEventListener("pageshow", (event) => {
+        if (event.persisted) start();
+    });
+    start();
 </script>
 
 <style>
@@ -59,7 +66,6 @@ import Page from "../layouts/Page.astro";
     .terminal-figure { margin: 1.4em 0; }
     .bar { display: flex; gap: 14px; align-items: baseline; margin-bottom: 8px; font-size: 0.9em; }
     .start { font: inherit; padding: 4px 12px; cursor: pointer; }
-    .bar span { color: var(--muted, #666); }
     .keyboard-hint { color: var(--muted, #666); font-size: 0.9em; margin: 0 0 8px; }
     .terminal-figure :global(iframe) { display: block; width: 100%; height: 550px; border: 0; border-radius: 6px; background: #282828; }
     figcaption { color: var(--muted, #666); font-size: 0.9em; margin-top: 6px; }

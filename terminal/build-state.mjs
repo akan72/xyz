@@ -6,6 +6,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { V86 } from "v86";
+import { buildConsole } from "./build-console.mjs";
 import { vmOptions } from "./vm-options.ts";
 
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
@@ -13,41 +14,38 @@ const started = Date.now();
 const seconds = () => ((Date.now() - started) / 1000).toFixed(1);
 
 const emulator = new V86(vmOptions(dir));
+const terminal = buildConsole(emulator);
 
 let output = "";
 let phase = "login";
 const decoder = new TextDecoder();
-const encoder = new TextEncoder();
+const plain = () => output.replace(/\x1b\[[0-9;?<>=]*[a-zA-Z]|\x1b[()][0-9A-Z]|\x1b[=>]/g, "");
 emulator.add_listener("emulator-ready", () => {
     emulator.fs9p.storage.uncache = () => {};
+    terminal.resize(100, 32);
 });
-function send(text) {
-    const queue = emulator.v86.cpu.devices.virtio_console.virtio.queues[0];
-    if (!queue.has_request()) {
-        setTimeout(send, 10, text);
-        return;
-    }
-    emulator.bus.send("virtio-console0-input-bytes", encoder.encode(text));
-}
 emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     output += decoder.decode(bytes, { stream: true });
     if (phase === "login") {
-        if (!output.includes("➜")) return;
+        // Wait for the welcome buffer and the right pane's robbyrussell prompt.
+        if (!output.includes("Try the dotfiles") || !output.includes("➜")) return;
         console.log(`Logged in after ${seconds()} s`);
         phase = "prime";
         output = "";
-        send(" [[ -o histignorespace ]] && printf 'shell-%s\\n' ready\r");
+        terminal.key(" [[ -o histignorespace ]] && printf 'shell-%s\\n' ready\r");
         return;
     }
     if (phase === "prime") {
-        if (!/shell-ready\r\n[\s\S]*➜/.test(output)) return;
+        const text = plain();
+        const ready = text.indexOf("shell-ready");
+        if (ready === -1 || !text.slice(ready + "shell-ready".length).includes("➜")) return;
         phase = "clear";
         output = "";
-        // Zsh drops the leading-space command from history after Space, Enter.
-        send(" \r");
+        // Clear the priming output and drop the leading-space command from zsh history.
+        terminal.key(" clear\r");
         return;
     }
-    if (phase !== "clear" || !/\r\n[\s\S]*➜/.test(output)) return;
+    if (phase !== "clear" || !plain().includes("➜")) return;
     phase = "save";
     // Let the boot's background work finish before saving
     await new Promise((resolve) => setTimeout(resolve, 5000));
@@ -60,6 +58,6 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
 });
 
 setTimeout(() => {
-    console.error(`No prewarmed shell after ${seconds()} s. Console so far:\n${output}`);
+    console.error(`No prewarmed split demo after ${seconds()} s. Console so far:\n${output}`);
     process.exit(1);
 }, 10 * 60 * 1000).unref();

@@ -145,15 +145,46 @@ if (figure) {
         });
         term.onResize(({ cols, rows }) => { size = [cols, rows]; pump(); });
 
+        // ghostty-web tracks mouse and focus-event modes in VT state but does not
+        // emit their sequences; forward them when active so tmux mouse/focus work.
+        const cell = (event: MouseEvent) => {
+            const canvas = screen.querySelector("canvas");
+            if (!canvas) return null;
+            const rect = canvas.getBoundingClientRect();
+            if (!rect.width || !rect.height) return null;
+            const col = Math.min(term.cols, Math.max(1, Math.floor(((event.clientX - rect.left) / rect.width) * term.cols) + 1));
+            const row = Math.min(term.rows, Math.max(1, Math.floor(((event.clientY - rect.top) / rect.height) * term.rows) + 1));
+            return { col, row };
+        };
+        const mouseButton = (event: MouseEvent) => (event.button === 1 ? 1 : event.button === 2 ? 2 : 0);
+        screen.addEventListener("mousedown", (event) => {
+            if (event.shiftKey || !term.hasMouseTracking()) return;
+            const pos = cell(event);
+            if (pos) inputQueue.key(`\x1b[<${mouseButton(event)};${pos.col};${pos.row}M`);
+        });
+        screen.addEventListener("mouseup", (event) => {
+            if (event.shiftKey || !term.hasMouseTracking()) return;
+            const pos = cell(event);
+            if (pos) inputQueue.key(`\x1b[<${mouseButton(event)};${pos.col};${pos.row}m`);
+        });
+        screen.addEventListener("focus", () => {
+            if (term.hasFocusEvents()) inputQueue.key("\x1b[I");
+        });
+        screen.addEventListener("blur", () => {
+            if (term.hasFocusEvents()) inputQueue.key("\x1b[O");
+        });
+
         emulator.add_listener("emulator-loaded", () => {
             const { fs9p } = emulator as unknown as { fs9p: { storage: FileStorage } };
             loadPacks(fs9p.storage, loadPack, packIndex, failed);
 
-            // The saved shell already enabled bracketed paste; replay it for
-            // the new browser terminal, then resize and redraw (^L).
-            term.write("\x1b[?2004h");
+            // The saved tmux client has already set these modes. Its redraw
+            // doesn't resend them to the new browser terminal.
+            term.write("\x1b[?1049h\x1b[?2004h\x1b[?1004h\x1b[?1000h\x1b[?1002h\x1b[?1006h");
+
+            // Resize and redraw with the dotfiles' prefix (Ctrl+A), then r.
             size = [term.cols, term.rows];
-            send("\x0c");
+            send("\x01r");
             fit.observeResize();
             term.focus();
             window.parent.postMessage("terminal:ready", "*");
