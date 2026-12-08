@@ -52,11 +52,14 @@ jobs:
               state: 'open',
               head: `${context.repo.owner}:${run.head_branch}`,
             });
-            const pr = pulls.find(p => p.head.sha === run.head_sha && p.head.repo.full_name === run.head_repository.full_name);
-            if (!pr) {
-              core.notice(`No open PR has head ${run.head_sha}, so there's nothing to preview.`);
+            const matches = pulls.filter(p => p.head.sha === run.head_sha && p.head.repo.full_name === run.head_repository.full_name);
+            if (matches.length !== 1) {
+              // Two PRs from one branch into different bases each build their
+              // own merge, and the run doesn't say which one this is.
+              core.notice(`${matches.length} open PRs have head ${run.head_sha}, so there's no single PR to preview.`);
               return;
             }
+            const pr = matches[0];
             core.setOutput('number', String(pr.number));
             core.setOutput('sha', run.head_sha);
 
