@@ -1,2 +1,4 @@
 #!/bin/sh
-exec nvim --clean +Tutor
+config_home=$(mktemp -d) || exit 1
+trap 'rm -rf -- "$config_home"' EXIT
+XDG_CONFIG_HOME="$config_home" nvim --clean +Tutor
