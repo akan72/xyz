@@ -54,6 +54,7 @@ ENV HOME=/home/visitor
 USER 1000:1000
 WORKDIR /home/visitor
 ARG DOTFILES_SHA
+COPY --chown=1000:1000 test.md /home/visitor/dotfiles/test.md
 RUN --mount=type=bind,source=install-dotfiles.sh,target=/run/install-dotfiles.sh \
     bash /run/install-dotfiles.sh "$DOTFILES_SHA" \
  && rm -rf .cache .local/state
@@ -95,7 +96,6 @@ COPY --chmod=0755 vimtutor /usr/local/bin/vimtutor
 
 COPY --from=dotfiles --chown=1000:1000 /home/visitor/ /home/visitor/
 COPY --chown=1000:1000 zlogin /home/visitor/.zlogin
-COPY --chown=1000:1000 test.md /home/visitor/test.md
 USER visitor
 WORKDIR /home/visitor
 RUN --network=none chmod 0700 . && zsh -lic :

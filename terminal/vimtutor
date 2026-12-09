@@ -14,7 +14,7 @@ case "${VIMTUTOR_PRELOAD:-}" in
     exit 1
     ;;
 esac
-if [ -t 0 ] && [ -t 1 ] && [ "$PWD" = "$HOME" ] && [ "${LANG:-}" = C.UTF-8 ] &&
+if [ -t 0 ] && [ -t 1 ] && [ "$PWD" = "$HOME/dotfiles" ] && [ "${LANG:-}" = C.UTF-8 ] &&
     [ -z "${LC_ALL:-}${LC_MESSAGES:-}${VIM:-}${VIMRUNTIME:-}" ]; then
     for candidate in "$preload-1" "$preload-2"; do
         if [ -S "$candidate/socket" ] && mv -T -- "$candidate/ready" "$candidate/claimed" 2>/dev/null; then

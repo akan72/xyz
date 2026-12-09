@@ -32,7 +32,8 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         console.log(`Logged in after ${seconds()} s`);
         phase = "prime";
         output = "";
-        terminal.key(" [[ -o histignorespace ]] && printf 'shell-%s\\n' ready\r");
+        // Prime zsh's lazy bracketed-paste widget as well as command execution.
+        terminal.key("\x1b[200~ [[ -o histignorespace ]] && printf 'shell-%s\\n' ready\x1b[201~\r");
         return;
     }
     if (phase === "prime") {
