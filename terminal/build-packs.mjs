@@ -127,6 +127,17 @@ emulator.add_listener("emulator-loaded", async () => {
     await command('nvim --headless "+lua assert(vim.g.colors_name == \'gruvbox\'); print(\'nvim-\' .. vim.g.colors_name)" +qa', /nvim-gruvbox/);
     console.log("Demo restored in ~/dotfiles with a wrapping Neovim guide beside the icon-bearing file tree in the wider left pane. The two shells on the right are equal-height, with the upper shell focused. Git is clean; the guest has only loopback; Neovim loaded gruvbox.");
 
+    await command("tmux resize-pane -Z");
+    terminal.resize(100, 40);
+    press("\x01r");
+    await settle();
+    const zoom = /zoom-[01]:%\d+:\d+/;
+    await command("tmux display-message -p 'zoom-#{window_zoomed_flag}:#{pane_id}:#{pane_width}'", zoom);
+    const zoomed = screen().match(zoom)[0];
+    if (zoomed !== `zoom-1:${upper.id}:100`) throw new Error(`Resize did not preserve the zoomed shell: ${zoomed}`);
+    console.log("The upper shell stayed zoomed across a console resize.");
+    await command("tmux resize-pane -Z");
+
     const widths = /(\d+),(\d+),(\d+);/;
     for (const cols of [50, 160]) {
         terminal.resize(cols, 40);
