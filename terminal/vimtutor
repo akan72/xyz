@@ -6,7 +6,8 @@ case "${VIMTUTOR_PRELOAD:-}" in
     unset VIMTUTOR_PRELOAD
     while mkdir -m 700 -- "$config_home"; do
         trap 'rm -rf -- "$config_home"' EXIT
-        XDG_CONFIG_HOME="$config_home" nvim --headless --listen "$config_home/socket" --clean +Tutor "+call mkdir('$config_home/ready')"
+        session=$(mktemp -d "$config_home/session.XXXXXX") || exit 1
+        XDG_CONFIG_HOME="$config_home" nvim --headless --listen "$session/socket" --clean +Tutor "+call mkdir('$config_home/ready')"
         [ -d "$config_home/claimed" ] || exit 1
         rm -rf -- "$config_home"
         trap - EXIT
@@ -17,8 +18,23 @@ esac
 if [ -t 0 ] && [ -t 1 ] && [ "$PWD" = "$HOME/dotfiles" ] && [ "${LANG:-}" = C.UTF-8 ] &&
     [ -z "${LC_ALL:-}${LC_MESSAGES:-}${VIM:-}${VIMRUNTIME:-}" ]; then
     for candidate in "$preload-1" "$preload-2"; do
-        if [ -S "$candidate/socket" ] && mv -T -- "$candidate/ready" "$candidate/claimed" 2>/dev/null; then
-            exec nvim --server "$candidate/socket" --remote-ui
+        set -- "$candidate"/session.*/socket
+        if [ -S "$1" ] && mv -T -- "$candidate/ready" "$candidate/claimed" 2>/dev/null; then
+            socket=$1
+            trap 'if [ -n "${client:-}" ]; then kill "$client" 2>/dev/null || :; fi
+                  if [ -S "$socket" ]; then
+                      nvim --clean --server "$socket" --remote-expr "execute(\"qa!\")" >/dev/null 2>&1 || :
+                  fi' EXIT
+            trap 'exit 129' HUP
+            trap 'exit 130' INT
+            trap 'exit 143' TERM
+            exec 3<&0
+            nvim --server "$socket" --remote-ui <&3 3<&- &
+            client=$!
+            wait "$client"
+            status=$?
+            client=
+            exit "$status"
         fi
     done
 fi
