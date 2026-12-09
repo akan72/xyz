@@ -1,4 +1,5 @@
 import { vmOptions } from "../../terminal/vm-options.ts";
+import { createPackLoader, fetchAsset, fetchBuffer, loadStartupState, terminalAssets, versionedAsset } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
 
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
@@ -11,23 +12,24 @@ if (figure) {
     async function run() {
         const started = performance.now();
         status.textContent = "Loading the emulator and VM snapshot…";
-        const files = "/terminal-assets/";
+        const files = terminalAssets;
+        const version = figure!.dataset.assetVersion ?? "";
         // The dotfiles' plugins draw Nerd Font icons; the terminal falls back
         // to this font for them. Loaded before drawing, which measures fonts.
         const symbols = new FontFace("Symbols Nerd Font Mono", `url(${files}SymbolsNerdFontMono-Regular.ttf)`);
-        const loadPack = createPackLoader(files + "packs/");
+        const loadPack = createPackLoader(files + "packs/", version);
         const [{ V86 }, { ghostty, Terminal, FitAddon }, state, packIndex, wasm, bios, vgaBios] = await Promise.all([
             import("v86"),
             import("ghostty-web").then(async ({ Ghostty, Terminal, FitAddon }) => ({
                 ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
             })),
-            loadState(files),
-            fetchAsset(files + "packs/index.json").then(async (response) => {
+            loadStartupState(window, version),
+            fetchAsset(versionedAsset(files + "packs/index.json", version)).then(async (response) => {
                 const index: PackIndex = await response.json();
                 prefetchPack(loadPack, index, "startup-0.bin");
                 return index;
             }),
-            WebAssembly.compileStreaming(fetchAsset(files + "v86.wasm")),
+            WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version))),
             fetchBuffer(files + "seabios.bin"),
             fetchBuffer(files + "vgabios.bin"),
             symbols.load().then((font) => document.fonts.add(font)),
@@ -195,26 +197,6 @@ if (figure) {
     }
 }
 
-async function fetchAsset(url: string) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("Terminal download failed: " + response.status);
-    return response;
-}
-
-async function fetchBuffer(url: string) {
-    return (await fetchAsset(url)).arrayBuffer();
-}
-
-async function loadState(files: string): Promise<ArrayBuffer> {
-    const part = (index: number) => fetchBuffer(files + `state/part-${String(index).padStart(3, "0")}`);
-    const remaining = fetchAsset(files + "state/count.json").then(async (response) => {
-        const count: number = await response.json();
-        return Promise.all(Array.from({ length: count - 1 }, (_, index) => part(index + 1)));
-    });
-    const [first, rest] = await Promise.all([part(0), remaining]);
-    return rest.length ? new Blob([first, ...rest]).arrayBuffer() : first;
-}
-
 // v86's 9p storage looks up a complete file on a cache miss. The asset
 // chunks contain independently zstd-compressed files; inflate only the one it needs.
 type FileStorage = {
@@ -224,21 +206,6 @@ type FileStorage = {
     zstd_decompress(size: number, compressed: Uint8Array): ArrayBuffer;
 };
 type PackIndex = Record<string, [pack: string, offset: number, length: number]>;
-
-function createPackLoader(url: string) {
-    const packs = new Map<string, Promise<Uint8Array>>();
-    return (pack: string) => {
-        let data = packs.get(pack);
-        packs.delete(pack);
-        if (!data) {
-            data = fetchBuffer(url + pack).then((buffer) => new Uint8Array(buffer));
-            data.catch(() => { if (packs.get(pack) === data) packs.delete(pack); });
-        }
-        packs.set(pack, data);
-        if (packs.size > 3) packs.delete(packs.keys().next().value!);
-        return data;
-    };
-}
 
 type LoadPack = ReturnType<typeof createPackLoader>;
 
