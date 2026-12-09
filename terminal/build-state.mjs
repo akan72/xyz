@@ -39,6 +39,15 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         const text = plain();
         const ready = text.indexOf("shell-ready");
         if (ready === -1 || !text.slice(ready + "shell-ready".length).includes("➜")) return;
+        phase = "nvim";
+        output = "";
+        terminal.key(" (nvim --terminal-preload </dev/null >/dev/null 2>&1 &) && until [[ -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editor-%s\\n' ready\r");
+        return;
+    }
+    if (phase === "nvim") {
+        const text = plain();
+        const ready = text.indexOf("editor-ready");
+        if (ready === -1 || !text.slice(ready + "editor-ready".length).includes("➜")) return;
         phase = "clear";
         output = "";
         // Clear the priming output and drop the leading-space command from zsh history.

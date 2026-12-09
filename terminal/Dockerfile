@@ -91,6 +91,8 @@ RUN --network=none printf "%s\n" "export LANG=C.UTF-8 COLORTERM=truecolor" >> /e
  && git config --system core.checkStat minimal \
  && git config --system core.trustctime false
 COPY motd /etc/motd
+COPY --chmod=0755 nvim /usr/local/bin/nvim
+COPY nvim-preload.lua /usr/local/share/nvim-preload.lua
 
 COPY --from=dotfiles --chown=1000:1000 /home/visitor/ /home/visitor/
 COPY --chown=1000:1000 zlogin /home/visitor/.zlogin

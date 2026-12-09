@@ -28,8 +28,9 @@ const PACKS = [
     { name: "shell", run: () => command("ls") },
     {
         name: "nvim", run: async () => {
-            await nvim("~/dotfiles/README.md");
-            await nvim("~/dotfiles/nvim/lua/config/remaps.lua");
+            await nvim("~/dotfiles/README.md", "README.md", /For my development setup/);
+            await command("until [[ -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'refill-%s\\n' ready", /refill-ready/);
+            await nvim("~/dotfiles/nvim/lua/config/remaps.lua", "remaps.lua", /Map <leader> to space/);
         },
     },
     { name: "git", run: () => command("cd ~/dotfiles && gl && cd", /Public demo dotfiles/) },
@@ -71,8 +72,14 @@ const settle = async (until) => {
 // robbyrussell's prompt, back at the shell
 const PROMPT = /➜/;
 const command = async (line, until = PROMPT) => { press(line + "\r"); await settle(until); };
-const nvim = async (file) => {
-    await command(`nvim -c "lua vim.defer_fn(function() vim.cmd('qa!') end, 2000)" ${file}`);
+const nvim = async (file, name, content) => {
+    await command(`nvim ${file}`, content);
+    const injection = name.endsWith(".md")
+        ? "local fence = string.rep(string.char(96), 3); local buf = vim.api.nvim_create_buf(false, true); vim.api.nvim_buf_set_lines(buf, 0, -1, false, {fence .. 'lua', 'local x = 1', fence}); local parser = vim.treesitter.get_parser(buf, 'markdown'); assert(parser:parse(true) and parser:children().lua); vim.api.nvim_buf_delete(buf, {}); "
+        : "";
+    press(`\x1b:lua assert(vim.v.servername == '/tmp/terminal-nvim/1/socket'); assert(vim.fn.getcwd() == vim.env.HOME); assert(vim.fn.argc() == 1 and vim.fn.fnamemodify(vim.fn.argv(0), ':t') == '${name}'); assert(vim.fn.expand('%:t') == '${name}'); assert(not vim.v.errmsg:find("call method 'range'", 1, true), vim.v.errmsg); assert(vim.treesitter.highlighter.active[vim.api.nvim_get_current_buf()]); assert(vim.treesitter.get_parser():parse(true)); ${injection}print('editor-' .. 'verified')\r`);
+    await settle(/editor-verified/);
+    await command("\x1b:NvimTreeClose\r:q");
 };
 
 emulator.add_listener("emulator-loaded", async () => {

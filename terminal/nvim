@@ -1,0 +1,36 @@
+#!/bin/sh
+real=/usr/bin/nvim
+root=/tmp/terminal-nvim
+
+if [ "$#" = 1 ] && [ "$1" = --terminal-preload ]; then
+    mkdir -m 700 -- "$root" || exit 1
+    slot=$root/1
+    while mkdir -m 700 -- "$slot"; do
+        trap 'rm -rf -- "$slot"' EXIT
+        TERMINAL_NVIM_SLOT="$slot" "$real" --headless --listen "$slot/socket" \
+            -c 'luafile /usr/local/share/nvim-preload.lua'
+        [ -d "$slot/claimed" ] || exit 1
+        rm -rf -- "$slot"
+        trap - EXIT
+    done
+    exit
+fi
+
+if [ -t 0 ] && [ -t 1 ] && [ -t 2 ] && [ "$PWD" = "$HOME" ] &&
+    [ "${LANG:-}" = C.UTF-8 ] && [ "${COLORTERM:-}" = truecolor ] &&
+    [ "${XDG_CONFIG_HOME:-}" = "$HOME/dotfiles" ] &&
+    [ -z "${NVIM:-}${NVIM_APPNAME:-}${VIM:-}${VIMINIT:-}${VIMRUNTIME:-}${EXINIT:-}${LC_ALL:-}${LC_CTYPE:-}${LC_MESSAGES:-}${XDG_DATA_HOME:-}${XDG_STATE_HOME:-}${XDG_CACHE_HOME:-}" ] &&
+    { [ "$#" = 0 ] || { [ "$#" = 1 ] && [ -n "$1" ] && [ ! -d "$1" ]; }; }; then
+    case "${1:-}" in
+        [-+]*) ;;
+        *)
+            slot=$root/1
+            if [ -S "$slot/socket" ] && mv -T -- "$slot/ready" "$slot/claimed" 2>/dev/null; then
+                if printf %s "${1:-}" > "$slot/file"; then
+                    NVIM_NOTTYFAST=1 exec "$real" --server "$slot/socket" --remote-ui
+                fi
+            fi
+            ;;
+    esac
+fi
+exec "$real" "$@"
