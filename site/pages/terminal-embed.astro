@@ -1,15 +1,18 @@
+---
+import { terminalAssetVersion } from "../lib/terminal-asset-version.ts";
+import { versionedAsset, terminalAssets } from "../scripts/terminal-assets.ts";
+---
 <!DOCTYPE html>
 <html lang="en">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="robots" content="noindex">
-        <link rel="preload" href="/terminal-assets/state/part-000" as="fetch" crossorigin="anonymous">
-        <link rel="preload" href="/terminal-assets/v86.wasm" as="fetch" crossorigin="anonymous">
+        <link rel="preload" href={versionedAsset(terminalAssets + "v86.wasm", terminalAssetVersion)} as="fetch" crossorigin="anonymous">
         <title>Dotfiles terminal</title>
     </head>
     <body>
-        <div class="terminal-figure">
+        <div class="terminal-figure" data-asset-version={terminalAssetVersion}>
             <div class="status" role="status">Loading the terminal…</div>
             <div class="screen" hidden></div>
         </div>

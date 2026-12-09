@@ -5,8 +5,12 @@ VM has neither an emulated NIC nor a network relay. The terminal renderer is
 inside an opaque-origin sandboxed iframe; the Worker also applies a Content
 Security Policy allowing downloads only from the public terminal asset path.
 Stopping the terminal or leaving the page discards the guest's writes.
-The demo starts in tmux with `~/test.md` open in a full-height Neovim pane on
-the left and two equal-height zsh panes on the right. The upper shell is focused.
+All three tmux panes start in `~/dotfiles`. The full-height Neovim pane on the
+left opens `test.md` beside the checkout's file tree, and two equal-height zsh
+panes sit on the right with the upper one focused. The tree's icons use Symbols
+Nerd Font Mono, served with the MIT license included in the Nerd Fonts release.
+Run `vimtutor` in a shell to open Neovim's original interactive tutorial offline,
+without loading the demo's editor configuration.
 
 The guest installs a pinned, allowlisted snapshot of Alex's public shell, tmux,
 Git and Neovim configuration with its plugins. No host home directory,
@@ -34,6 +38,9 @@ production security headers. CI caches the scanned files by terminal source
 and dependency lockfile and deploys them through Workers Static Assets.
 The guest filesystem ships in static chunks, with one copy of each file and
 separate chunks for the first interactive prompt and the most-used tools. The VM
-snapshot waits for the shell to run its first command without retaining history
-and leaves out freed boot pages. The browser downloads it in parallel with the
-emulator. The generated `public/terminal-assets/` directory is not checked in.
+snapshot waits for the shell to accept a bracketed paste and run its first
+command without retaining history, and leaves out freed boot pages. The parent
+page downloads the public snapshot without credentials and transfers it to
+the sandbox while the emulator loads. This lets the browser reuse the snapshot
+across otherwise unrelated opaque-origin frames. The generated
+`public/terminal-assets/` directory is not checked in.

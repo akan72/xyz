@@ -52,6 +52,9 @@ checkout_plugin https://github.com/folke/lazy.nvim .local/share/nvim/lazy/lazy.n
 sed -i "s/^export LANG='en_US\\.UTF-8'$/export LANG='C.UTF-8'/" dotfiles/shared.sh
 # Disable offline-noisy tmux-powerline segments (network/spotify/battery probes).
 sed -i -E 's/^(\t+)"(now_playing|battery|weather) /\1#"\2 /' dotfiles/tmux-powerline/themes/theme.sh
+# Leave room for the guide beside the tree in the browser's left pane.
+sed -i '/-- Turn on adaptive size/d; s/adaptive_size = true/width = function() return math.min(22, math.floor(vim.o.columns \/ 2)) end/' \
+    dotfiles/nvim/lua/config/plugins/nvim-tree.lua
 # Mason has no 32-bit server builds, and the offline guest has no C compiler for treesitter.
 sed -i '/  ensure_installed = {/,/^  },/c\  ensure_installed = {},' dotfiles/nvim/lua/config/plugins/lsp.lua
 sed -i '/\tensure_installed = {/,/^\t},/c\\tensure_installed = {},' dotfiles/nvim/lua/config/plugins/nvim-treesitter.lua
@@ -72,5 +75,5 @@ sed -i -E 's/\(TSNode\|nil\)\[\]/table<integer, TSNode[]>/; s/local node = match
 find .local/share/nvim -type d -name .git -prune -exec rm -rf {} +
 
 git init -q dotfiles
-git -C dotfiles add -- "${files[@]}"
+git -C dotfiles add -- "${files[@]}" test.md
 git -C dotfiles -c user.name=Demo -c user.email=demo@example.invalid commit -qm 'Public demo dotfiles'

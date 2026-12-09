@@ -7,7 +7,8 @@ if [ "$#" = 1 ] && [ "$1" = --terminal-preload ]; then
     slot=$root/1
     while mkdir -m 700 -- "$slot"; do
         trap 'rm -rf -- "$slot"' EXIT
-        TERMINAL_NVIM_SLOT="$slot" "$real" --headless --listen "$slot/socket" \
+        session=$(mktemp -d "$slot/session.XXXXXX") || exit 1
+        TERMINAL_NVIM_SLOT="$slot" "$real" --headless --listen "$session/socket" \
             -c 'luafile /usr/local/share/nvim-preload.lua'
         [ -d "$slot/claimed" ] || exit 1
         rm -rf -- "$slot"
@@ -16,7 +17,7 @@ if [ "$#" = 1 ] && [ "$1" = --terminal-preload ]; then
     exit
 fi
 
-if [ -t 0 ] && [ -t 1 ] && [ -t 2 ] && [ "$PWD" = "$HOME" ] &&
+if [ -t 0 ] && [ -t 1 ] && [ -t 2 ] && [ "$PWD" = "$HOME/dotfiles" ] &&
     [ "${SHELL:-}" = /bin/zsh ] &&
     [ "${LANG:-}" = C.UTF-8 ] && [ "${COLORTERM:-}" = truecolor ] &&
     [ "${XDG_CONFIG_HOME:-}" = "$HOME/dotfiles" ] &&
@@ -26,11 +27,25 @@ if [ -t 0 ] && [ -t 1 ] && [ -t 2 ] && [ "$PWD" = "$HOME" ] &&
         [-+]*) ;;
         *)
             slot=$root/1
-            if [ -S "$slot/socket" ] && mv -T -- "$slot/ready" "$slot/claimed" 2>/dev/null; then
-                if printf %s "${1:-}" > "$slot/file"; then
-                    NVIM_NOTTYFAST=1 exec "$real" --server "$slot/socket" --remote-ui
-                fi
-            fi
+            for socket in "$slot"/session.*/socket; do
+                [ -S "$socket" ] || continue
+                mv -T -- "$slot/ready" "$slot/claimed" 2>/dev/null || continue
+                trap 'if [ -n "${client:-}" ]; then kill "$client" 2>/dev/null || :; fi
+                      if [ -S "$socket" ]; then
+                          "$real" --clean --server "$socket" --remote-expr "execute(\"qa!\")" </dev/null >/dev/null 2>&1 || :
+                      fi' EXIT
+                trap 'exit 129' HUP
+                trap 'exit 130' INT
+                trap 'exit 143' TERM
+                printf %s "${1:-}" > "$slot/file" || exit 1
+                exec 3<&0
+                NVIM_NOTTYFAST=1 "$real" --server "$socket" --remote-ui <&3 3<&- &
+                client=$!
+                wait "$client"
+                status=$?
+                client=
+                exit "$status"
+            done
             ;;
     esac
 fi
