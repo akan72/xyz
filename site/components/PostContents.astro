@@ -46,37 +46,4 @@ const headings = Astro.props.headings.filter(({ depth, slug }) => (depth === 2 |
     }
 </style>
 
-<script>
-    const menus = [...document.querySelectorAll<HTMLElement>("[data-post-contents]")];
-    const sections = [...menus[0]?.querySelectorAll<HTMLAnchorElement>("a") ?? []].flatMap((link) => {
-        const heading = document.getElementById(decodeURIComponent(link.hash.slice(1)));
-        const links = menus.flatMap((menu) => [...menu.querySelectorAll<HTMLAnchorElement>("a")].filter((item) => item.hash === link.hash));
-        return heading ? [{ heading, links }] : [];
-    });
-    if (sections.length) {
-        let current: (typeof sections)[number] | undefined;
-        let frame = 0;
-        function highlight() {
-            frame = 0;
-            const readingLine = Math.min(160, innerHeight / 4);
-            const active = sections.findLast(({ heading }) => heading.getBoundingClientRect().top <= readingLine);
-            if (active === current) return;
-            current?.links.forEach((link) => link.removeAttribute("aria-current"));
-            active?.links.forEach((link) => link.setAttribute("aria-current", "location"));
-            current = active;
-        }
-        function schedule() {
-            if (!frame) frame = requestAnimationFrame(highlight);
-        }
-        for (const event of ["scroll", "resize", "pageshow"]) {
-            window.addEventListener(event, schedule, { passive: true });
-        }
-        for (const menu of menus) {
-            if (!(menu instanceof HTMLDetailsElement)) continue;
-            menu.addEventListener("click", (event) => {
-                if (event.target instanceof HTMLAnchorElement && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) menu.open = false;
-            });
-        }
-        highlight();
-    }
-</script>
+<script src="../scripts/post-contents.js"></script>
