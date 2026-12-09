@@ -25,7 +25,7 @@ vim.api.nvim_create_autocmd('VimEnter', {
                     vim.treesitter.query.get(lang, 'highlights')
                 end
             end
-            assert(vim.fn.mkdir(slot .. '/ready') == 1)
+            assert(vim.uv.kill(vim.fn.getpid(), 'sigstop'))
         end)
     end,
 })

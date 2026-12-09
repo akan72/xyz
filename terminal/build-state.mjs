@@ -52,7 +52,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         phase = "clear";
         output = "";
         // Clear the priming output and drop the leading-space command from zsh history.
-        terminal.key(" clear\r");
+        terminal.key(" tmux source-file /usr/local/share/status.tmux && clear\r");
         return;
     }
     if (phase !== "clear" || !plain().includes("➜")) return;
