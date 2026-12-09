@@ -10,6 +10,8 @@ body, button, input, select, textarea { font-family: inherit; }
     color-scheme: light;
     --bg: #f4f4f4;
     --fg: #111;
+    --page-width: 960px;
+    --prose-width: 70ch;
 }
 /* The dark palette, by saved choice or (with scripts off) the system setting */
 :root[data-theme="dark"] {
@@ -33,8 +35,9 @@ body, button, input, select, textarea { font-family: inherit; }
 
 /* Reserve desktop scrollbar space so short and long pages stay aligned */
 html { background: var(--bg); scrollbar-gutter: stable; }
-body { background: var(--bg); color: var(--fg); max-width: 720px; margin: 40px auto; padding: 0 16px; }
+body { background: var(--bg); color: var(--fg); max-width: var(--page-width); margin: 40px auto; padding: 0 16px; }
 main > :first-child { margin-top: 0; }
+main :where(p:not(:has(img, video, iframe)), blockquote) { max-width: var(--prose-width); }
 a { color: var(--link, LinkText); }
 a:visited { color: var(--visited, VisitedText); }
 

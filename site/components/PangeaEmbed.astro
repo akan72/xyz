@@ -17,22 +17,7 @@
 </figure>
 
 <style>
-    /* Wider than the page's text column: the Earth map is 2.3 times as wide as
-       it is tall, so its height comes only from its width, and at the column's
-       536px the hexes and army badges are small. Up to 960px, centered on the
-       page's column and about 24px clear of the window's edges (less with a
-       desktop scrollbar). The project list's default 40px indent puts the
-       column's center 20px left of this figure's. */
-    .pangea-embed {
-        --width: min(960px, 100vw - 48px);
-        width: var(--width);
-        margin: 1em 0 1em calc((100% - 40px - var(--width)) / 2);
-    }
-    /* On phones, edge to edge: out past the list's 40px indent and the page's
-       16px side padding */
-    @media (max-width: 600px) {
-        .pangea-embed { width: calc(100% + 72px); margin-left: -56px; }
-    }
+    .pangea-embed { margin: 1em 0; }
     iframe {
         display: block; width: 100%; aspect-ratio: 2.3 / 1; border: 0;
         pointer-events: none;

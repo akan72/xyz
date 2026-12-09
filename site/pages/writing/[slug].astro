@@ -11,8 +11,8 @@ export const getStaticPaths = (async () => {
 }) satisfies GetStaticPaths;
 
 const { post } = Astro.props as { post: PostEntry };
-const { Content } = await render(post);
+const { Content, headings } = await render(post);
 ---
-<Post post={post}>
+<Post post={post} headings={headings}>
     <Content />
 </Post>

@@ -34,7 +34,7 @@ const icons: Record<NonNullable<(typeof projects)[number]["icon"]>, string> = { 
     </Fragment>
     <h1>Projects</h1>
     <p class="section-subtext">Selected personal projects from over the years with demos</p>
-    <ul>
+    <ul class="projects">
         {projects.map(({ name, url, comingSoon, Content, media, icon, stack, ...project }) => (
             <li>
                 {url ? <a href={url} target="_blank">{name}</a> : <span class="name">{name}</span>} <span class="years">{years(project.years)}</span> {comingSoon && <span class="soon">Coming Soon ™️</span>}
@@ -56,6 +56,9 @@ const icons: Record<NonNullable<(typeof projects)[number]["icon"]>, string> = { 
 </Page>
 
 <style>
+    @media (min-width: 1024px) {
+        .projects { padding-inline-start: 0; }
+    }
     /* The same gap after every project, whether it ends with its stack line or a demo */
     li > :global(:last-child) { margin-bottom: 1em; }
     /* The stack line under each description */
@@ -64,8 +67,4 @@ const icons: Record<NonNullable<(typeof projects)[number]["icon"]>, string> = { 
     .soon { color: var(--muted, #666); white-space: nowrap; }
     /* Logo after the years, sized to the text */
     .icon { width: 1.1em; height: 1.1em; vertical-align: -0.2em; margin-left: 0.15em; }
-    /* Wrap descriptions at the right edge of the figure (2 x 260px + 16px gap),
-       and never past 70ch in case the font gets wider. :global reaches the
-       <p> each project's Markdown renders. */
-    ul :global(p) { max-width: min(536px, 70ch); }
 </style>

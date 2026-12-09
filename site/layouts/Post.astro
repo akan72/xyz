@@ -1,14 +1,17 @@
 ---
 // A post in site/content/writing/: its title and date over the content, in
 // the shared page layout. site/pages/writing/[slug].astro renders each post.
+import type { MarkdownHeading } from "astro";
+import PostContents from "../components/PostContents.astro";
 import Page from "./Page.astro";
 import { formatDate, type Post } from "../lib/writing.ts";
 
 interface Props {
     post: Post;
+    headings: MarkdownHeading[];
 }
 
-const { post } = Astro.props;
+const { post, headings } = Astro.props;
 const { title, description, date, cover, draft } = post.data;
 const url = new URL(`/writing/${post.id}`, Astro.site).href;
 const image = cover && new URL(cover, Astro.site).href;
@@ -39,13 +42,15 @@ const jsonLd = {
             <time datetime={datePublished}>{datePublished}</time>
             {draft && <strong> · Draft (shown in dev only)</strong>}
         </p>
+        <PostContents headings={headings} />
         <slot />
     </article>
     <p><a class="button" href="/writing">All Writing</a></p>
 </Page>
 
 <style>
-    article { max-width: 65ch; line-height: 1.6; }
+    article { position: relative; line-height: 1.6; }
+    article :global(:is(h1, h2, h3, ul, ol)) { max-width: var(--prose-width); }
     h1 { font-size: 1.6em; line-height: 1.2; margin: 0 0 4px; }
     .byline { color: var(--muted, #666); margin: 0 0 2em; }
     article :global(img) { display: block; max-width: 100%; height: auto; margin: 1.25em 0; }
