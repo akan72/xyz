@@ -9,6 +9,8 @@ All three tmux panes start in `~/dotfiles`. The full-height Neovim pane on the
 left opens `test.md` beside the checkout's file tree, and two equal-height zsh
 panes sit on the right with the upper one focused. The tree's icons use Symbols
 Nerd Font Mono, served with the MIT license included in the Nerd Fonts release.
+Run `vimtutor` in a shell to open Neovim's original interactive tutorial offline,
+without loading the demo's editor configuration.
 
 The guest installs a pinned, allowlisted snapshot of Alex's public shell, tmux,
 Git and Neovim configuration with its plugins. No host home directory,

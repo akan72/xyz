@@ -7,6 +7,7 @@ Both shells start here.
 - `ls` lists the files.
 - `gl` shows Git history.
 - `nvim zshrc` opens the shell config.
+- Run `vimtutor` for Neovim's built-in tutorial.
 
 To switch panes:
 Ctrl+A then h/j/k/l
