@@ -61,7 +61,17 @@ sed -i '/\tensure_installed = {/,/^\t},/c\\tensure_installed = {},' dotfiles/nvi
 sed -i 's/auto_install = true/auto_install = false/' dotfiles/nvim/lua/config/plugins/nvim-treesitter.lua
 sed -i "/pcall(vim.cmd, 'MasonUpdate')/d" dotfiles/nvim/lua/config/plugins.lua
 sed -i "/nvim-treesitter\\.install/d; /ts_update()/d" dotfiles/nvim/lua/config/plugins.lua
+# The guest has neither Node.js nor the preview server binary.
+sed -i '/"iamcco\/markdown-preview\.nvim",/a\        enabled = false,' dotfiles/nvim/lua/config/plugins.lua
+sed -i 's/^vim.lsp.enable({"lua_ls"})$/if vim.fn.executable("lua-language-server") == 1 then vim.lsp.enable({"lua_ls"}) end/' \
+    dotfiles/nvim/lua/config/plugins/lsp.lua
 nvim --headless '+Lazy! restore' +qa
+# Keep GitGutter's mappings and idle refresh without running Git on buffer entry.
+sed -i '/^function! s:on_bufenter()/,/^endfunction/d; s/autocmd BufEnter \* call s:on_bufenter()/autocmd BufEnter * call gitgutter#setup_maps()/; /autocmd TabEnter \* let t:gitgutter_didtabenter = 1/d' \
+    .local/share/nvim/lazy/vim-gitgutter/plugin/gitgutter.vim
+# Neovim 0.12 passes a list of nodes for each query capture, including single captures.
+sed -i -E 's/\(TSNode\|nil\)\[\]/table<integer, TSNode[]>/; s/local node = match\[(pred\[2\]|capture_id|id)\]/local node = (match[\1] or {})[1]/' \
+    .local/share/nvim/lazy/nvim-treesitter/lua/nvim-treesitter/query_predicates.lua
 find .local/share/nvim -type d -name .git -prune -exec rm -rf {} +
 
 git init -q dotfiles
