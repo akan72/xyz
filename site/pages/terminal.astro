@@ -1,5 +1,6 @@
 ---
 import Page from "../layouts/Page.astro";
+import { terminalAssetVersion } from "../lib/terminal-asset-version.ts";
 ---
 <Page title="Terminal | alexkan.xyz" description="My dotfiles, running on Linux inside your browser tab.">
     <h1>Terminal</h1>
@@ -8,7 +9,7 @@ import Page from "../layouts/Page.astro";
         running in this tab: zsh with oh-my-zsh, tmux, and Neovim with my plugins. The VM has no network,
         and what you type stays in your browser. Stop the terminal or leave the page to discard your changes.
     </p>
-    <figure class="terminal-figure">
+    <figure class="terminal-figure" data-asset-version={terminalAssetVersion}>
         <div class="bar">
             <button type="button" class="start">Start the terminal</button>
         </div>
@@ -20,21 +21,37 @@ import Page from "../layouts/Page.astro";
 </Page>
 
 <script>
-    const figure = document.querySelector(".terminal-figure")!;
+    import { loadState, parentStartup } from "../scripts/terminal-assets.ts";
+
+    const figure = document.querySelector<HTMLElement>(".terminal-figure")!;
     const button = figure.querySelector("button")!;
+    const version = figure.dataset.assetVersion ?? "";
     let frame: HTMLIFrameElement | undefined;
+    let download: AbortController | undefined;
     function start() {
         if (frame) return;
-        frame = document.createElement("iframe");
-        frame.title = "Dotfiles terminal";
-        frame.setAttribute("sandbox", "allow-scripts");
-        frame.referrerPolicy = "no-referrer";
-        frame.src = "/terminal-embed";
-        figure.querySelector("figcaption")!.before(frame);
-        frame.focus();
+        const current = frame = document.createElement("iframe");
+        const controller = download = new AbortController();
+        // Fetch public state under the page's origin so it can use the browser
+        // cache across new opaque-origin frames. The frame does not choose what to fetch.
+        const state = loadState(version, controller.signal).catch(() => null);
+        current.title = "Dotfiles terminal";
+        current.setAttribute("sandbox", "allow-scripts");
+        current.referrerPolicy = "no-referrer";
+        current.src = "/terminal-embed" + parentStartup;
+        current.addEventListener("load", async () => {
+            const buffer = await state;
+            if (frame === current) current.contentWindow?.postMessage(
+                { type: "terminal:state", version, buffer }, "*", buffer ? [buffer] : [],
+            );
+        }, { once: true });
+        figure.querySelector("figcaption")!.before(current);
+        current.focus();
         button.textContent = "Stop the terminal";
     }
     function stop() {
+        download?.abort();
+        download = undefined;
         frame?.remove();
         frame = undefined;
         button.textContent = "Start the terminal";

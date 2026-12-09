@@ -61,6 +61,10 @@ mkdir "$WORK/assets/state"
 split -b 16M -d -a 3 "$WORK/assets/state.bin.zst" "$WORK/assets/state/part-"
 printf '%s\n' "$(find "$WORK/assets/state" -type f | wc -l)" > "$WORK/assets/state/count.json"
 rm "$WORK/assets/state.bin.zst"
+(
+    cd "$WORK/assets"
+    sha256sum state/part-* state/count.json packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
+)
 
 if [[ -n "$(find "$WORK/assets" -type f -size +25M -print -quit)" ]] ||
     [[ $(find "$WORK/assets" -type f | wc -l) -gt 256 ]]; then
