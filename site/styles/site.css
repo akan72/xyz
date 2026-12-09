@@ -11,7 +11,7 @@ body, button, input, select, textarea { font-family: inherit; }
     --bg: #f4f4f4;
     --fg: #111;
     --page-width: 960px;
-    --prose-width: 70ch;
+    --prose-width: 720px;
 }
 /* The dark palette, by saved choice or (with scripts off) the system setting */
 :root[data-theme="dark"] {

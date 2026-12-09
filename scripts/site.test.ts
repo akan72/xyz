@@ -348,6 +348,11 @@ describe("/writing", () => {
             const headings = page.querySelectorAll("article h2, article h3");
             const menus = page.querySelectorAll("[data-post-contents]");
             assert.equal(menus.length, headings.length ? 2 : 0, file);
+            if (headings.length) {
+                const compact = page.querySelector("details[data-post-contents]");
+                assert.ok(compact, file);
+                assert.ok(!compact.hasAttribute("open"), file);
+            }
             for (const menu of menus) {
                 const links = menu.querySelectorAll('nav[aria-label="Contents"] a');
                 assert.deepEqual(links.map((link) => [decodeURIComponent(link.getAttribute("href") ?? ""), link.text]), headings.map((heading) => {
