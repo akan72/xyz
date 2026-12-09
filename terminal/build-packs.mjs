@@ -22,6 +22,9 @@ const PACKS = [
             terminal.resize(160, 40);
             press("\x01r");
             await settle(/Try the dotfiles/);
+            if (!screen().includes("\uf48a test.md") || !screen().includes("\uebc8 tmux.conf")) {
+                throw new Error("The restored Neovim file tree is missing the guide or dotfiles icons");
+            }
             await command("printf 'shell-%s\\n' ready", /shell-ready/);
         },
     },
@@ -32,7 +35,7 @@ const PACKS = [
             await nvim("~/dotfiles/nvim/lua/config/remaps.lua");
         },
     },
-    { name: "git", run: () => command("cd ~/dotfiles && gl && cd", /Public demo dotfiles/) },
+    { name: "git", run: () => command("gl", /Public demo dotfiles/) },
 ];
 
 const emulator = new V86({
@@ -95,7 +98,7 @@ emulator.add_listener("emulator-loaded", async () => {
     }
 
     // tmux itself is in the foreground of the shell pane during list-panes.
-    const format = "#{pane_top}:#{pane_left}:#{pane_height}:#{pane_active}:#{?pane_active,,#{pane_current_command}}";
+    const format = "#{pane_id}:#{pane_top}:#{pane_left}:#{pane_height}:#{pane_width}:#{pane_active}:#{?pane_active,,#{pane_current_command}}:#{pane_current_path}";
     // Put the pane rows on one line so tmux can't redraw shared prefixes
     // using cursor movement instead of writing the repeated text.
     const geometry = /geometry-([A-Za-z0-9+/=]+);/;
@@ -104,22 +107,49 @@ emulator.add_listener("emulator-loaded", async () => {
         geometry,
     );
     const reported = Buffer.from(screen().match(geometry)[1], "base64").toString();
-    const panes = Array.from(reported.matchAll(/^(\d+):(\d+):(\d+):([01]):([^\n]*)$/gm),
-        ([, y, x, rows, active, command]) => ({ y: +y, x: +x, rows: +rows, active: active === "1", command }));
+    const panes = Array.from(reported.matchAll(/^(%\d+):(\d+):(\d+):(\d+):(\d+):([01]):([^:\n]*):([^\n]*)$/gm),
+        ([, id, y, x, rows, cols, active, command, cwd]) => ({ id, y: +y, x: +x, rows: +rows, cols: +cols, active: active === "1", command, cwd }));
     const guide = panes.find(pane => !pane.x && !pane.y && !pane.active && pane.command === "nvim");
     const upper = panes.find(pane => pane.x && !pane.y && pane.active);
     const lower = panes.find(pane => pane.x && pane.y && !pane.active && pane.command === "zsh");
-    if (panes.length !== 3 || !guide || !upper || !lower || upper.x !== lower.x ||
+    if (panes.length !== 3 || !guide || !upper || !lower || upper.x !== guide.cols + 1 ||
+        upper.x !== lower.x || upper.cols !== lower.cols || guide.cols <= upper.cols ||
         lower.y !== upper.rows + 1 || guide.rows !== upper.rows + lower.rows + 1 ||
-        Math.abs(upper.rows - lower.rows) > 1) {
+        Math.abs(upper.rows - lower.rows) > 1 || panes.some(pane => pane.cwd !== "/home/visitor/dotfiles")) {
         throw new Error(`Unexpected restored pane layout: ${JSON.stringify(reported)}`);
     }
 
+    await command(`tmux send-keys -t ${guide.id} ":echo join([expand('%:t'), &l:wrap, &l:linebreak], ':')" Enter`, /test\.md:1:1/);
     await command('test "$(id -un)" = visitor && test "$HOME" = /home/visitor && test -w "$HOME" && printf "guest-%s\\n" visitor', /guest-visitor/);
+    await command('test -f test.md && test -z "$(git status --porcelain)" && printf "guide-%s\\n" clean', /guide-clean/);
     await command('test "$LANG" = C.UTF-8 && test "$(git config user.email)" = demo@example.invalid && test "$(git config core.pager)" = cat && printf "guest-%s\\n" ok', /guest-ok/);
     await command('test "$(ls /sys/class/net)" = lo && printf "guest-%s\\n" offline', /guest-offline/);
     await command('nvim --headless "+lua assert(vim.g.colors_name == \'gruvbox\'); print(\'nvim-\' .. vim.g.colors_name)" +qa', /nvim-gruvbox/);
-    console.log("Demo restored with full-height Neovim on the left and two equal-height shells on the right, with the upper shell focused. Guest has only loopback; Neovim loaded gruvbox.");
+    console.log("Demo restored in ~/dotfiles with a wrapping Neovim guide beside the icon-bearing file tree in the wider left pane. The two shells on the right are equal-height, with the upper shell focused. Git is clean; the guest has only loopback; Neovim loaded gruvbox.");
+
+    await command("tmux resize-pane -Z");
+    terminal.resize(100, 40);
+    press("\x01r");
+    await settle();
+    const zoom = /zoom-[01]:%\d+:\d+/;
+    await command("tmux display-message -p 'zoom-#{window_zoomed_flag}:#{pane_id}:#{pane_width}'", zoom);
+    const zoomed = screen().match(zoom)[0];
+    if (zoomed !== `zoom-1:${upper.id}:100`) throw new Error(`Resize did not preserve the zoomed shell: ${zoomed}`);
+    console.log("The upper shell stayed zoomed across a console resize.");
+    await command("tmux resize-pane -Z");
+
+    const widths = /(\d+),(\d+),(\d+);/;
+    for (const cols of [50, 160]) {
+        terminal.resize(cols, 40);
+        press("\x01r");
+        await settle();
+        await command(`printf '%s;\\n' "$(tmux list-panes -F '#{pane_width}' | paste -sd,)"`, widths);
+        const [left, upperRight, lowerRight] = screen().match(widths).slice(1).map(Number);
+        if (left !== Math.floor(cols * 0.65) || upperRight !== lowerRight || left + upperRight + 1 !== cols) {
+            throw new Error(`Unexpected pane widths at ${cols} columns: ${left}, ${upperRight}, ${lowerRight}`);
+        }
+        console.log(`At ${cols} columns: guide ${left}, shells ${upperRight} each.`);
+    }
     emulator.stop();
 
     mkdirSync(dir + "packs");

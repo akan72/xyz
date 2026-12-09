@@ -14,9 +14,10 @@ if (figure) {
         status.textContent = "Loading the emulator and VM snapshot…";
         const files = terminalAssets;
         const version = figure!.dataset.assetVersion ?? "";
-        // The dotfiles' plugins draw Nerd Font icons; the terminal falls back
-        // to this font for them. Loaded before drawing, which measures fonts.
-        const symbols = new FontFace("Symbols Nerd Font Mono", `url(${files}SymbolsNerdFontMono-Regular.ttf)`);
+        // Prefer the shipped icons for private-use code points; use the system font for text.
+        const symbols = new FontFace("Symbols Nerd Font Mono", `url(${files}SymbolsNerdFontMono-Regular.ttf)`, {
+            unicodeRange: "U+E000-F8FF, U+F0000-FFFFD",
+        });
         const loadPack = createPackLoader(files + "packs/", version);
         const [{ V86 }, { ghostty, Terminal, FitAddon }, state, packIndex, wasm, bios, vgaBios] = await Promise.all([
             import("v86"),
@@ -40,7 +41,7 @@ if (figure) {
         const term = new Terminal({
             ghostty,
             fontSize: 13,
-            fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Symbols Nerd Font Mono", monospace',
+            fontFamily: '"Symbols Nerd Font Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
             cursorBlink: true,
             // gruvbox dark, the colorscheme in the dotfiles
             theme: {

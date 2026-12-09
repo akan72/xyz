@@ -5,8 +5,10 @@ VM has neither an emulated NIC nor a network relay. The terminal renderer is
 inside an opaque-origin sandboxed iframe; the Worker also applies a Content
 Security Policy allowing downloads only from the public terminal asset path.
 Stopping the terminal or leaving the page discards the guest's writes.
-The demo starts in tmux with `~/test.md` open in a full-height Neovim pane on
-the left and two equal-height zsh panes on the right. The upper shell is focused.
+All three tmux panes start in `~/dotfiles`. The full-height Neovim pane on the
+left opens `test.md` beside the checkout's file tree, and two equal-height zsh
+panes sit on the right with the upper one focused. The tree's icons use Symbols
+Nerd Font Mono, served with the MIT license included in the Nerd Fonts release.
 
 The guest installs a pinned, allowlisted snapshot of Alex's public shell, tmux,
 Git and Neovim configuration with its plugins. No host home directory,

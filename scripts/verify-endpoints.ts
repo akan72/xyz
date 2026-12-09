@@ -49,6 +49,7 @@ test("Terminal assets can be read from the opaque frame origin", async () => {
         files.find(file => file === "terminal-assets/packs/nvim-0.bin"),
         files.find(file => file === "terminal-assets/packs/index.json"),
         files.find(file => file === "terminal-assets/v86.wasm"),
+        files.find(file => file === "terminal-assets/SymbolsNerdFontMono-Regular.ttf"),
         files.find(file => file === "terminal-assets/state/count.json"),
         files.find(file => file === "terminal-assets/state/part-000"),
     ];
