@@ -1,0 +1,30 @@
+---
+// The dotfiles terminal: a Start button that opens /terminal-embed, a
+// sandboxed frame that boots the offline VM. site/scripts/terminal-launcher.ts
+// runs it (from the page head, so it also mounts after page-navigation.js
+// swaps pages). /terminal starts it on load; /projects waits for the button.
+import { terminalAssetVersion } from "../lib/terminal-asset-version.ts";
+
+interface Props { autostart?: boolean }
+const { autostart = false } = Astro.props;
+---
+<figure class="terminal-figure" data-asset-version={terminalAssetVersion} data-autostart={autostart ? "" : undefined}>
+    <div class="bar">
+        <button type="button" class="start">Start the terminal</button>
+    </div>
+    <p class="keyboard-hint" hidden>Press Escape, then Tab to return to the Stop button.</p>
+    <figcaption>
+        Linux in <a href="https://github.com/copy/v86" target="_blank">v86</a>, the terminal by <a href="https://github.com/coder/ghostty-web" target="_blank">ghostty-web</a>.
+    </figcaption>
+</figure>
+
+<style>
+    .terminal-figure { margin: 1.4em 0; }
+    .bar { display: flex; gap: 14px; align-items: baseline; margin-bottom: 8px; font-size: 0.9em; }
+    .start { font: inherit; padding: 4px 12px; cursor: pointer; }
+    .keyboard-hint { color: var(--muted, #666); font-size: 0.9em; margin: 0 0 8px; }
+    .terminal-figure :global(iframe) { display: block; width: 100%; height: 550px; border: 0; border-radius: 6px; background: #282828; }
+    figcaption { color: var(--muted, #666); font-size: 0.9em; margin-top: 6px; }
+    figcaption a { color: inherit; }
+    @media (max-width: 600px) { .terminal-figure :global(iframe) { height: 470px; } }
+</style>

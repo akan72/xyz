@@ -12,6 +12,7 @@ stack:
   - Ghostty
   - Coding Agent Configs
 order: 1
+media: dotfiles-terminal
 icon: vim
 ---
 
