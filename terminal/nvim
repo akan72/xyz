@@ -17,9 +17,10 @@ if [ "$#" = 1 ] && [ "$1" = --terminal-preload ]; then
 fi
 
 if [ -t 0 ] && [ -t 1 ] && [ -t 2 ] && [ "$PWD" = "$HOME" ] &&
+    [ "${SHELL:-}" = /bin/zsh ] &&
     [ "${LANG:-}" = C.UTF-8 ] && [ "${COLORTERM:-}" = truecolor ] &&
     [ "${XDG_CONFIG_HOME:-}" = "$HOME/dotfiles" ] &&
-    [ -z "${NVIM:-}${NVIM_APPNAME:-}${VIM:-}${VIMINIT:-}${VIMRUNTIME:-}${EXINIT:-}${LC_ALL:-}${LC_CTYPE:-}${LC_MESSAGES:-}${XDG_DATA_HOME:-}${XDG_STATE_HOME:-}${XDG_CACHE_HOME:-}" ] &&
+    [ -z "${NVIM:-}${NVIM_APPNAME:-}${VIM:-}${VIMINIT:-}${MYVIMRC:-}${VIMRUNTIME:-}${EXINIT:-}${LC_ALL:-}${LC_CTYPE:-}${LC_MESSAGES:-}${XDG_DATA_HOME:-}${XDG_STATE_HOME:-}${XDG_CACHE_HOME:-}" ] &&
     { [ "$#" = 0 ] || { [ "$#" = 1 ] && [ -n "$1" ] && [ ! -d "$1" ]; }; }; then
     case "${1:-}" in
         [-+]*) ;;

@@ -126,6 +126,11 @@ emulator.add_listener("emulator-loaded", async () => {
     await command('test "$LANG" = C.UTF-8 && test "$(git config user.email)" = demo@example.invalid && test "$(git config core.pager)" = cat && printf "guest-%s\\n" ok', /guest-ok/);
     await command('test "$(ls /sys/class/net)" = lo && printf "guest-%s\\n" offline', /guest-offline/);
     await command('nvim --headless "+lua assert(vim.g.colors_name == \'gruvbox\'); print(\'nvim-\' .. vim.g.colors_name)" +qa', /nvim-gruvbox/);
+    await command("until [[ -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'refill-%s\\n' ready", /refill-ready/);
+    await command("SHELL=/bin/sh nvim ~/test.md", /Try the dotfiles/);
+    await command("\x1b:lua assert(vim.o.shell == '/bin/sh'); assert(vim.v.servername ~= '/tmp/terminal-nvim/1/socket'); vim.cmd('qa!')");
+    await command("test -d /tmp/terminal-nvim/1/ready && printf 'slot-%s\\n' preserved", /slot-preserved/);
+    console.log("Neovim honored the shell override without claiming the resident slot.");
     console.log("Demo restored with full-height Neovim on the left and two equal-height shells on the right, with the upper shell focused. Guest has only loopback; Neovim loaded gruvbox.");
     emulator.stop();
 
