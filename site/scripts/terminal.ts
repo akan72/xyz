@@ -1,7 +1,7 @@
 import { vmOptions } from "../../terminal/vm-options.ts";
 import { createPackLoader, fetchAsset, fetchBuffer, loadStartupState, terminalAssets, versionedAsset } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
-import { hasWebAssembly, loadTerminalIcons, missingWebAssemblyMessage, waitForGuestOutput } from "./terminal-startup.ts";
+import { hasWebAssembly, loadTerminalIcons, missingWebAssemblyMessage, startupFailureMessage, waitForGuestOutput } from "./terminal-startup.ts";
 
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
 if (figure && !hasWebAssembly()) {
@@ -18,9 +18,10 @@ if (figure && !hasWebAssembly()) {
     }, () => {
         status.textContent = "Still waiting for the Linux guest. If the terminal stays blank, stop it and try again.";
     });
-    const failed = () => {
+    const failed = (error: unknown) => {
         startup.cancel();
-        status.textContent = "The terminal couldn't start. Stop it and try again.";
+        console.error("The terminal couldn't start", error);
+        status.textContent = startupFailureMessage(error);
     };
     run().catch(failed);
 
@@ -221,7 +222,7 @@ function prefetchPack(load: LoadPack, index: PackIndex, name: string) {
     if (Object.values(index).some(([pack]) => pack === name)) load(name).catch(() => {});
 }
 
-function loadPacks(storage: FileStorage, load: LoadPack, index: PackIndex, failed: () => void) {
+function loadPacks(storage: FileStorage, load: LoadPack, index: PackIndex, failed: (error: unknown) => void) {
     // Keep files the VM has read even after close; the chunk cache stays bounded.
     storage.uncache = () => {};
     storage.load_from_server = async (sha, size) => {
@@ -233,7 +234,7 @@ function loadPacks(storage: FileStorage, load: LoadPack, index: PackIndex, faile
             await storage.cache(sha, data);
             return data;
         } catch (error) {
-            failed();
+            failed(error);
             throw error;
         }
     };

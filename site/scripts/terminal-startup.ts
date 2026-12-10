@@ -8,6 +8,11 @@ export function hasWebAssembly(global: object = globalThis) {
     return typeof (global as { WebAssembly?: unknown }).WebAssembly === "object";
 }
 
+export function startupFailureMessage(error: unknown) {
+    const detail = error instanceof Error ? ` (${error.name}: ${error.message})` : "";
+    return `The terminal couldn't start${detail}. Stop it and try again.`;
+}
+
 export async function loadTerminalIcons(url: string) {
     try {
         const symbols = new FontFace("Symbols Nerd Font Mono", `url(${url})`, {

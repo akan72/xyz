@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hasWebAssembly, loadTerminalIcons, waitForGuestOutput } from "../site/scripts/terminal-startup.ts";
+import { hasWebAssembly, loadTerminalIcons, startupFailureMessage, waitForGuestOutput } from "../site/scripts/terminal-startup.ts";
 
 test("a rejected icon font download does not reject terminal startup", async (t) => {
     const savedFontFace = Object.getOwnPropertyDescriptor(globalThis, "FontFace");
@@ -81,4 +81,12 @@ test("after a hard startup failure neither a timeout nor late output updates rea
 test("startup detects when WebAssembly is turned off", () => {
     assert.equal(hasWebAssembly(), true);
     assert.equal(hasWebAssembly({}), false);
+});
+
+test("a startup failure names the error", () => {
+    assert.equal(
+        startupFailureMessage(new RangeError("Out of memory")),
+        "The terminal couldn't start (RangeError: Out of memory). Stop it and try again.",
+    );
+    assert.equal(startupFailureMessage(undefined), "The terminal couldn't start. Stop it and try again.");
 });
