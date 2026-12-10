@@ -1,5 +1,13 @@
 const guestOutputTimeoutMs = 45_000;
 
+// Lockdown Mode on iOS and macOS turns off WebAssembly, which v86 needs.
+export const missingWebAssemblyMessage =
+    "The terminal needs WebAssembly, which Lockdown Mode turns off. To run it, turn off Lockdown Mode for this site in Safari's Website Settings.";
+
+export function hasWebAssembly(global: object = globalThis) {
+    return typeof (global as { WebAssembly?: unknown }).WebAssembly === "object";
+}
+
 export async function loadTerminalIcons(url: string) {
     try {
         const symbols = new FontFace("Symbols Nerd Font Mono", `url(${url})`, {

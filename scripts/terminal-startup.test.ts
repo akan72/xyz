@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadTerminalIcons, waitForGuestOutput } from "../site/scripts/terminal-startup.ts";
+import { hasWebAssembly, loadTerminalIcons, waitForGuestOutput } from "../site/scripts/terminal-startup.ts";
 
 test("a rejected icon font download does not reject terminal startup", async (t) => {
     const savedFontFace = Object.getOwnPropertyDescriptor(globalThis, "FontFace");
@@ -76,4 +76,9 @@ test("after a hard startup failure neither a timeout nor late output updates rea
     t.mock.timers.tick(45_000);
     assert.equal(ready.mock.callCount(), 0);
     assert.equal(timedOut.mock.callCount(), 0);
+});
+
+test("startup detects when WebAssembly is turned off", () => {
+    assert.equal(hasWebAssembly(), true);
+    assert.equal(hasWebAssembly({}), false);
 });

@@ -1,10 +1,12 @@
 import { vmOptions } from "../../terminal/vm-options.ts";
 import { createPackLoader, fetchAsset, fetchBuffer, loadStartupState, terminalAssets, versionedAsset } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
-import { loadTerminalIcons, waitForGuestOutput } from "./terminal-startup.ts";
+import { hasWebAssembly, loadTerminalIcons, missingWebAssemblyMessage, waitForGuestOutput } from "./terminal-startup.ts";
 
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
-if (figure) {
+if (figure && !hasWebAssembly()) {
+    figure.querySelector<HTMLElement>(".status")!.textContent = missingWebAssemblyMessage;
+} else if (figure) {
     const status = figure.querySelector<HTMLElement>(".status")!;
     const screen = figure.querySelector<HTMLElement>(".screen")!;
     const started = performance.now();
