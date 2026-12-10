@@ -65,6 +65,7 @@ export async function loadStartupState(frame: Window, version: string): Promise<
         };
         const timeout = setTimeout(() => finish(null), parentStateTimeoutMs);
         frame.addEventListener("message", receive);
+        frame.parent.postMessage({ type: "terminal:state-request" }, "*");
     });
     return buffer ?? loadState(version);
 }

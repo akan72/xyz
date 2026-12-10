@@ -29,7 +29,7 @@ test("snapshot fetches use one version, omit credentials and preserve slice orde
 test("missing parent snapshot falls back once and ignores a late message", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const origin = "https://example.com";
-    const parent = new EventTarget();
+    const parent = Object.assign(new EventTarget(), { postMessage() {} });
     const frame = Object.assign(new EventTarget(), { parent, location: { origin, search: parentStartup } });
     const removeListener = t.mock.method(frame, "removeEventListener");
     const part = Promise.withResolvers<Response>();
@@ -54,10 +54,12 @@ test("missing parent snapshot falls back once and ignores a late message", async
 test("a parent still downloading the snapshot keeps the frame from downloading it again", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const origin = "https://example.com";
-    const parent = new EventTarget();
+    const parent = Object.assign(new EventTarget(), { postMessage() {} });
     const frame = Object.assign(new EventTarget(), { parent, location: { origin, search: parentStartup } });
     const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected frame download"); });
+    const request = t.mock.method(parent, "postMessage");
     const state = loadStartupState(frame as unknown as Window, "current");
+    assert.deepEqual(request.mock.calls[0].arguments, [{ type: "terminal:state-request" }, "*"]);
     frame.dispatchEvent(Object.assign(new Event("message"), {
         source: parent, origin, data: { type: "terminal:state-loading", version: "current" },
     }));
@@ -75,7 +77,7 @@ test("the scheduling API fragment leaves the parent snapshot transfer enabled", 
     const location = new URL(terminalEmbedSrc, origin);
     assert.equal(location.pathname, "/terminal-embed");
     assert.equal(location.hash, "#use-scheduling-api");
-    const parent = new EventTarget();
+    const parent = Object.assign(new EventTarget(), { postMessage() {} });
     const frame = Object.assign(new EventTarget(), { parent, location });
     const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected frame download"); });
     const state = loadStartupState(frame as unknown as Window, "current");
@@ -89,7 +91,7 @@ test("the scheduling API fragment leaves the parent snapshot transfer enabled", 
 
 test("iframe rejects a parent snapshot from a different asset version", async (t) => {
     const origin = "https://example.com";
-    const parent = new EventTarget();
+    const parent = Object.assign(new EventTarget(), { postMessage() {} });
     const frame = Object.assign(new EventTarget(), { parent, location: { origin, search: parentStartup } });
     t.mock.method(globalThis, "fetch", async (url: string) => {
         assert.ok(url.endsWith("?v=current"));
