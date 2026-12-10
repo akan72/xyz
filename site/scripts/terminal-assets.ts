@@ -3,14 +3,41 @@ export const parentStartup = "?startup=parent";
 export const terminalEmbedSrc = "/terminal-embed" + parentStartup + "#use-scheduling-api";
 const parentStateTimeoutMs = 5000;
 
+// Browsers report a failed fetch without its URL ("TypeError: Load failed"), so add the path.
+export function assetError(url: string, error: unknown) {
+    const cause = error instanceof Error ? error : new Error(String(error));
+    const named = new Error(`${cause.message} for ${url.split("?")[0]}`, { cause });
+    named.name = cause.name;
+    return named;
+}
+
 export async function fetchAsset(url: string, options?: RequestInit) {
-    const response = await fetch(url, options);
-    if (!response.ok) throw new Error("Terminal download failed: " + response.status);
+    const response = await fetch(url, options).catch((error) => { throw assetError(url, error); });
+    if (!response.ok) throw new Error(`Terminal download failed: ${response.status} for ${url.split("?")[0]}`);
     return response;
 }
 
+const downloadAttempts = 3;
+
+// Phone connections can drop a transfer partway; retry network failures, not HTTP errors.
 export async function fetchBuffer(url: string, options?: RequestInit) {
-    return (await fetchAsset(url, options)).arrayBuffer();
+    for (let attempt = 1; ; attempt++) {
+        let response: Response;
+        try {
+            response = await fetch(url, options);
+        } catch (error) {
+            if (attempt === downloadAttempts || options?.signal?.aborted) throw assetError(url, error);
+            await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+            continue;
+        }
+        if (!response.ok) throw new Error(`Terminal download failed: ${response.status} for ${url.split("?")[0]}`);
+        try {
+            return await response.arrayBuffer();
+        } catch (error) {
+            if (attempt === downloadAttempts || options?.signal?.aborted) throw assetError(url, error);
+            await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+        }
+    }
 }
 
 export function versionedAsset(url: string, version: string) {
@@ -48,12 +75,15 @@ export async function loadStartupState(frame: Window, version: string): Promise<
             resolve(buffer);
         };
         const receive = (event: MessageEvent) => {
-            if (event.source !== frame.parent || event.origin !== frame.location.origin ||
-                event.data?.type !== "terminal:state") return;
+            if (event.source !== frame.parent || event.origin !== frame.location.origin) return;
+            // A slow connection can take longer than the timeout; a second download would compete with it.
+            if (event.data?.type === "terminal:state-loading" && event.data.version === version) clearTimeout(timeout);
+            if (event.data?.type !== "terminal:state") return;
             finish(event.data.version === version && event.data.buffer instanceof ArrayBuffer ? event.data.buffer : null);
         };
         const timeout = setTimeout(() => finish(null), parentStateTimeoutMs);
         frame.addEventListener("message", receive);
+        frame.parent.postMessage({ type: "terminal:state-request" }, "*");
     });
     return buffer ?? loadState(version);
 }

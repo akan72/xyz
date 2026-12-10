@@ -58,7 +58,8 @@ node build-packs.mjs "$WORK/assets"
 rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json"
 
 mkdir "$WORK/assets/state"
-split -b 16M -d -a 3 "$WORK/assets/state.bin.zst" "$WORK/assets/state/part-"
+# Small parts so a dropped connection retries 2 MB, not the whole snapshot.
+split -b 2M -d -a 3 "$WORK/assets/state.bin.zst" "$WORK/assets/state/part-"
 printf '%s\n' "$(find "$WORK/assets/state" -type f | wc -l)" > "$WORK/assets/state/count.json"
 rm "$WORK/assets/state.bin.zst"
 (
