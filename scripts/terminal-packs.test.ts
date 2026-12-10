@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createPackLoader, loadStartupState, loadState, parentStartup } from "../site/scripts/terminal-assets.ts";
+import { createPackLoader, loadStartupState, loadState, parentStartup, terminalEmbedSrc } from "../site/scripts/terminal-assets.ts";
 import { packFiles } from "../terminal/pack-files.mjs";
 
 test("snapshot fetches use one version, omit credentials and preserve slice order", async (t) => {
@@ -49,6 +49,23 @@ test("missing parent snapshot falls back once and ignores a late message", async
     part.resolve(new Response("fallback"));
     assert.equal(new TextDecoder().decode(await state), "fallback");
     assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("the scheduling API fragment leaves the parent snapshot transfer enabled", async (t) => {
+    const origin = "https://example.com";
+    const location = new URL(terminalEmbedSrc, origin);
+    assert.equal(location.pathname, "/terminal-embed");
+    assert.equal(location.hash, "#use-scheduling-api");
+    const parent = new EventTarget();
+    const frame = Object.assign(new EventTarget(), { parent, location });
+    const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected frame download"); });
+    const state = loadStartupState(frame as unknown as Window, "current");
+    const buffer = new ArrayBuffer(1);
+    frame.dispatchEvent(Object.assign(new Event("message"), {
+        source: parent, origin, data: { type: "terminal:state", version: "current", buffer },
+    }));
+    assert.equal(await state, buffer);
+    assert.equal(fetch.mock.callCount(), 0);
 });
 
 test("iframe rejects a parent snapshot from a different asset version", async (t) => {
