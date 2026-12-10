@@ -31,6 +31,27 @@ test("guest output reports readiness once and clears the timeout", (t) => {
     assert.equal(timedOut.mock.callCount(), 0);
 });
 
+test("split terminal controls and whitespace do not report readiness before printable guest output", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const ready = t.mock.fn();
+    const startup = waitForGuestOutput(ready, t.mock.fn());
+    const encode = (text: string) => new TextEncoder().encode(text);
+    for (const chunk of [
+        "\r\n\t\x07 \x7f\u200b", "\x1b", "[?2026", "$p\x1b(", "B",
+        "\x1b]0;tmux window title", "\x07\x1b]8;;https://example.com\x1b", "\\",
+        "\x1bP+q", "5463\x1b", "\\\x1b_private data\x1b\\",
+        "\x9b?25h\x9d0;title\x9c", "\x1b[2\x18", "\x1b[m  ",
+    ]) {
+        startup.output(encode(chunk));
+        assert.equal(ready.mock.callCount(), 0);
+    }
+    const glyph = encode("界");
+    startup.output(glyph.subarray(0, 2));
+    assert.equal(ready.mock.callCount(), 0);
+    startup.output(glyph.subarray(2));
+    assert.equal(ready.mock.callCount(), 1);
+});
+
 test("a silent guest times out without reporting readiness and can recover on output", (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const ready = t.mock.fn();
