@@ -18,7 +18,10 @@ function contents() {
         setAttribute(name, value) { this[name] = value; }
         removeAttribute(name) { delete this[name]; }
     }
-    class Details { open = true; }
+    class Details {
+        open = true;
+        setAttribute(name, value) { this[name] = value; }
+    }
     const menus = [new Details(), {}].map(menu => Object.assign(menu, {
         links: Object.keys(positions).map(id => new Anchor(id)),
         querySelectorAll() { return this.links; },
@@ -40,6 +43,8 @@ function contents() {
         scrollY: 0,
     };
     runInNewContext(source, context);
+    assert.equal(menus[0]["data-sticky"], "");
+    assert.equal(menus[1]["data-sticky"], undefined);
     const emit = name => events[name].forEach(fn => fn());
     function flush() { frames.splice(0).forEach(fn => fn()); }
     flush();

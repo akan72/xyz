@@ -27,12 +27,14 @@ const headings = Astro.props.headings.filter(({ depth, slug }) => (depth === 2 |
 
 <style>
     .post-contents { font-size: 0.95em; }
-    .inline { position: sticky; top: 0; z-index: 1; background: var(--bg); border-bottom: 1px solid color-mix(in srgb, var(--fg) 20%, var(--bg)); }
-    summary { cursor: pointer; padding-block: 0.35rem; }
+    .inline { background: var(--bg); border-bottom: 1px solid color-mix(in srgb, var(--fg) 20%, var(--bg)); }
+    .inline[data-sticky] { position: sticky; top: 0; z-index: 1; }
+    summary { box-sizing: border-box; min-height: 44px; cursor: pointer; padding-block: 0.625rem; }
     .inline nav { max-height: 50dvh; overflow: auto; overscroll-behavior: contain; }
     ul { list-style: none; margin: 0; padding: 0 0.5rem 0.5rem; }
     .subheading { padding-inline-start: 1em; }
     a { display: block; overflow-wrap: anywhere; }
+    .inline a { display: flex; align-items: center; min-height: 44px; }
     a[aria-current="location"] { font-weight: bold; color: var(--fg); }
     :global(article :is(h2, h3)[id]) { scroll-margin-top: 4rem; }
     .rail { display: none; }

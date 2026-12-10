@@ -43,6 +43,7 @@
     window.addEventListener("hashchange", followTarget);
     window.addEventListener("pageshow", followTarget, { once: true });
     for (const menu of menus) {
+        if (menu instanceof HTMLDetailsElement) menu.setAttribute("data-sticky", "");
         menu.addEventListener("click", (event) => {
             if (!(event.target instanceof HTMLAnchorElement) || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             if (menu instanceof HTMLDetailsElement) menu.open = false;
