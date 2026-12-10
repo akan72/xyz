@@ -1,0 +1,66 @@
+const guestOutputTimeoutMs = 45_000;
+
+export async function loadTerminalIcons(url: string) {
+    try {
+        const symbols = new FontFace("Symbols Nerd Font Mono", `url(${url})`, {
+            unicodeRange: "U+E000-F8FF, U+F0000-FFFFD",
+        });
+        const font = await symbols.load();
+        document.fonts.add(font);
+    } catch {
+        // The terminal can render with the system monospace font.
+    }
+}
+
+export function waitForGuestOutput(ready: () => void, timedOut: () => void) {
+    let pending = true;
+    const hasPrintableOutput = printableGuestOutput();
+    const timeout = setTimeout(timedOut, guestOutputTimeoutMs);
+    const cancel = () => {
+        pending = false;
+        clearTimeout(timeout);
+    };
+    return {
+        output(bytes: Uint8Array) {
+            if (!pending || !hasPrintableOutput(bytes)) return;
+            cancel();
+            ready();
+        },
+        cancel,
+    };
+}
+
+function printableGuestOutput() {
+    const decoder = new TextDecoder();
+    let state: "text" | "escape" | "intermediate" | "csi" | "osc" | "string" = "text";
+    let stringEscape = false;
+    return (bytes: Uint8Array) => {
+        for (const char of decoder.decode(bytes, { stream: true })) {
+            if (char === "\x18" || char === "\x1a") {
+                state = "text";
+                stringEscape = false;
+                continue;
+            }
+            if (state === "osc" || state === "string") {
+                if (char === "\x9c" || (stringEscape && char === "\\") || (state === "osc" && char === "\x07")) {
+                    state = "text";
+                }
+                stringEscape = char === "\x1b";
+                continue;
+            }
+            if (char === "\x1b") state = "escape";
+            else if (char === "\x9b" || (state === "escape" && char === "[")) state = "csi";
+            else if (char === "\x9d" || (state === "escape" && char === "]")) state = "osc";
+            else if ("\x90\x98\x9e\x9f".includes(char) || (state === "escape" && "PX^_".includes(char))) state = "string";
+            else if (state === "csi") {
+                if (char >= "@" && char <= "~") state = "text";
+            } else if (state === "escape" || state === "intermediate") {
+                if (char >= " " && char <= "/") state = "intermediate";
+                else if (char >= "0" && char <= "~") state = "text";
+            } else if (!/[\p{Cc}\p{Cf}\s]/u.test(char)) {
+                return true;
+            }
+        }
+        return false;
+    };
+}

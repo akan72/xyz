@@ -1,4 +1,4 @@
-import { loadState, parentStartup } from "./terminal-assets.ts";
+import { loadState, terminalEmbedSrc } from "./terminal-assets.ts";
 
 type Terminal = { figure: HTMLElement; start(): void; stop(): void; frame(): HTMLIFrameElement | undefined };
 const terminals = new Set<Terminal>();
@@ -23,7 +23,7 @@ function mount(figure: HTMLElement): Terminal {
             current.title = "Dotfiles terminal";
             current.setAttribute("sandbox", "allow-scripts");
             current.referrerPolicy = "no-referrer";
-            current.src = "/terminal-embed" + parentStartup;
+            current.src = terminalEmbedSrc;
             current.addEventListener("load", async () => {
                 const buffer = await state;
                 if (frame === current) current.contentWindow?.postMessage(
