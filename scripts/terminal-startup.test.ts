@@ -93,9 +93,29 @@ test("a startup failure names the error", () => {
 });
 
 test("a failed asset download names the file", async (t) => {
-    t.mock.method(globalThis, "fetch", async () => { throw new TypeError("Load failed"); });
+    const fetch = t.mock.method(globalThis, "fetch", async () => { throw new TypeError("Load failed"); });
     await assert.rejects(fetchBuffer("/terminal-assets/seabios.bin?v=abc"), {
         name: "TypeError",
         message: "Load failed for /terminal-assets/seabios.bin",
     });
+    assert.equal(fetch.mock.callCount(), 3);
+});
+
+test("a dropped asset download is retried", async (t) => {
+    let calls = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+        calls++;
+        if (calls === 1) throw new TypeError("Load failed");
+        return new Response("bios");
+    });
+    assert.equal(new TextDecoder().decode(await fetchBuffer("/terminal-assets/seabios.bin")), "bios");
+    assert.equal(calls, 2);
+});
+
+test("an HTTP error is not retried", async (t) => {
+    const fetch = t.mock.method(globalThis, "fetch", async () => new Response("", { status: 404 }));
+    await assert.rejects(fetchBuffer("/terminal-assets/missing.bin?v=abc"), {
+        message: "Terminal download failed: 404 for /terminal-assets/missing.bin",
+    });
+    assert.equal(fetch.mock.callCount(), 1);
 });

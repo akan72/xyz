@@ -17,9 +17,27 @@ export async function fetchAsset(url: string, options?: RequestInit) {
     return response;
 }
 
+const downloadAttempts = 3;
+
+// Phone connections can drop a transfer partway; retry network failures, not HTTP errors.
 export async function fetchBuffer(url: string, options?: RequestInit) {
-    const response = await fetchAsset(url, options);
-    return response.arrayBuffer().catch((error) => { throw assetError(url, error); });
+    for (let attempt = 1; ; attempt++) {
+        let response: Response;
+        try {
+            response = await fetch(url, options);
+        } catch (error) {
+            if (attempt === downloadAttempts || options?.signal?.aborted) throw assetError(url, error);
+            await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+            continue;
+        }
+        if (!response.ok) throw new Error(`Terminal download failed: ${response.status} for ${url.split("?")[0]}`);
+        try {
+            return await response.arrayBuffer();
+        } catch (error) {
+            if (attempt === downloadAttempts || options?.signal?.aborted) throw assetError(url, error);
+            await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+        }
+    }
 }
 
 export function versionedAsset(url: string, version: string) {
