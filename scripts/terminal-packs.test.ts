@@ -51,6 +51,25 @@ test("missing parent snapshot falls back once and ignores a late message", async
     assert.equal(fetch.mock.callCount(), 2);
 });
 
+test("a parent still downloading the snapshot keeps the frame from downloading it again", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const origin = "https://example.com";
+    const parent = new EventTarget();
+    const frame = Object.assign(new EventTarget(), { parent, location: { origin, search: parentStartup } });
+    const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected frame download"); });
+    const state = loadStartupState(frame as unknown as Window, "current");
+    frame.dispatchEvent(Object.assign(new Event("message"), {
+        source: parent, origin, data: { type: "terminal:state-loading", version: "current" },
+    }));
+    t.mock.timers.tick(60_000);
+    const buffer = new ArrayBuffer(1);
+    frame.dispatchEvent(Object.assign(new Event("message"), {
+        source: parent, origin, data: { type: "terminal:state", version: "current", buffer },
+    }));
+    assert.equal(await state, buffer);
+    assert.equal(fetch.mock.callCount(), 0);
+});
+
 test("the scheduling API fragment leaves the parent snapshot transfer enabled", async (t) => {
     const origin = "https://example.com";
     const location = new URL(terminalEmbedSrc, origin);

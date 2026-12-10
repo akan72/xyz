@@ -57,8 +57,10 @@ export async function loadStartupState(frame: Window, version: string): Promise<
             resolve(buffer);
         };
         const receive = (event: MessageEvent) => {
-            if (event.source !== frame.parent || event.origin !== frame.location.origin ||
-                event.data?.type !== "terminal:state") return;
+            if (event.source !== frame.parent || event.origin !== frame.location.origin) return;
+            // A slow connection can take longer than the timeout; a second download would compete with it.
+            if (event.data?.type === "terminal:state-loading" && event.data.version === version) clearTimeout(timeout);
+            if (event.data?.type !== "terminal:state") return;
             finish(event.data.version === version && event.data.buffer instanceof ArrayBuffer ? event.data.buffer : null);
         };
         const timeout = setTimeout(() => finish(null), parentStateTimeoutMs);
