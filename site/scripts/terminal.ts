@@ -1,23 +1,31 @@
 import { vmOptions } from "../../terminal/vm-options.ts";
 import { createPackLoader, fetchAsset, fetchBuffer, loadStartupState, terminalAssets, versionedAsset } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
+import { loadTerminalIcons, waitForGuestOutput } from "./terminal-startup.ts";
 
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
 if (figure) {
     const status = figure.querySelector<HTMLElement>(".status")!;
     const screen = figure.querySelector<HTMLElement>(".screen")!;
-    const failed = () => { status.textContent = "The terminal couldn't start. Stop it and try again."; };
+    const started = performance.now();
+    const startup = waitForGuestOutput(() => {
+        const elapsed = performance.now() - started;
+        status.textContent = `Running, started in ${(elapsed / 1000).toFixed(1)} s. It stops when you leave the page.`;
+        figure.dataset.startedMs = String(Math.round(elapsed));
+        window.parent.postMessage("terminal:ready", "*");
+    }, () => {
+        status.textContent = "Still waiting for the Linux guest. If the terminal stays blank, stop it and try again.";
+    });
+    const failed = () => {
+        startup.cancel();
+        status.textContent = "The terminal couldn't start. Stop it and try again.";
+    };
     run().catch(failed);
 
     async function run() {
-        const started = performance.now();
         status.textContent = "Loading the emulator and VM snapshot…";
         const files = terminalAssets;
         const version = figure!.dataset.assetVersion ?? "";
-        // Prefer the shipped icons for private-use code points; use the system font for text.
-        const symbols = new FontFace("Symbols Nerd Font Mono", `url(${files}SymbolsNerdFontMono-Regular.ttf)`, {
-            unicodeRange: "U+E000-F8FF, U+F0000-FFFFD",
-        });
         const loadPack = createPackLoader(files + "packs/", version);
         const [{ V86 }, { ghostty, Terminal, FitAddon }, state, packIndex, wasm, bios, vgaBios] = await Promise.all([
             import("v86"),
@@ -33,7 +41,7 @@ if (figure) {
             WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version))),
             fetchBuffer(files + "seabios.bin"),
             fetchBuffer(files + "vgabios.bin"),
-            symbols.load().then((font) => document.fonts.add(font)),
+            loadTerminalIcons(files + "SymbolsNerdFontMono-Regular.ttf"),
         ]);
         const colors = { background: "#282828", foreground: "#ebdbb2" };
 
@@ -141,6 +149,7 @@ if (figure) {
             writing = true;
             term.write(bytes);
             writing = false;
+            startup.output(bytes);
         });
         term.onData((text) => {
             if (writing) inputQueue.reply(text);
@@ -190,10 +199,6 @@ if (figure) {
             send("\x01r");
             fit.observeResize();
             term.focus();
-            window.parent.postMessage("terminal:ready", "*");
-            const seconds = ((performance.now() - started) / 1000).toFixed(1);
-            status.textContent = `Running, started in ${seconds} s. It stops when you leave the page.`;
-            figure!.dataset.startedMs = String(Math.round(performance.now() - started));
         });
     }
 }

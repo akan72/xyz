@@ -21,7 +21,7 @@ import { terminalAssetVersion } from "../lib/terminal-asset-version.ts";
 </Page>
 
 <script>
-    import { loadState, parentStartup } from "../scripts/terminal-assets.ts";
+    import { loadState, terminalEmbedSrc } from "../scripts/terminal-assets.ts";
 
     const figure = document.querySelector<HTMLElement>(".terminal-figure")!;
     const button = figure.querySelector("button")!;
@@ -38,7 +38,7 @@ import { terminalAssetVersion } from "../lib/terminal-asset-version.ts";
         current.title = "Dotfiles terminal";
         current.setAttribute("sandbox", "allow-scripts");
         current.referrerPolicy = "no-referrer";
-        current.src = "/terminal-embed" + parentStartup;
+        current.src = terminalEmbedSrc;
         current.addEventListener("load", async () => {
             const buffer = await state;
             if (frame === current) current.contentWindow?.postMessage(

@@ -1,5 +1,6 @@
 export const terminalAssets = "/terminal-assets/";
 export const parentStartup = "?startup=parent";
+export const terminalEmbedSrc = "/terminal-embed" + parentStartup + "#use-scheduling-api";
 const parentStateTimeoutMs = 5000;
 
 export async function fetchAsset(url: string, options?: RequestInit) {
