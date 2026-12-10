@@ -1,6 +1,12 @@
 import { loadState, terminalEmbedSrc } from "./terminal-assets.ts";
 
-type Terminal = { figure: HTMLElement; start(): void; stop(): void; frame(): HTMLIFrameElement | undefined };
+type Terminal = {
+    figure: HTMLElement;
+    start(): void;
+    stop(): void;
+    frame(): HTMLIFrameElement | undefined;
+    sendState(current: HTMLIFrameElement): Promise<void>;
+};
 const terminals = new Set<Terminal>();
 let resume: Terminal[] = [];
 
@@ -10,6 +16,7 @@ function mount(figure: HTMLElement): Terminal {
     const version = figure.dataset.assetVersion ?? "";
     let frame: HTMLIFrameElement | undefined;
     let download: AbortController | undefined;
+    let state: Promise<ArrayBuffer | null> | undefined;
     const terminal: Terminal = {
         figure,
         frame: () => frame,
@@ -19,25 +26,31 @@ function mount(figure: HTMLElement): Terminal {
             const controller = download = new AbortController();
             // Fetch public state under the page's origin so it can use the browser
             // cache across new opaque-origin frames. The frame does not choose what to fetch.
-            const state = loadState(version, controller.signal).catch(() => null);
+            state = loadState(version, controller.signal).catch(() => null);
             current.title = "Dotfiles terminal";
             current.setAttribute("sandbox", "allow-scripts");
             current.referrerPolicy = "no-referrer";
             current.src = terminalEmbedSrc;
-            current.addEventListener("load", async () => {
-                const buffer = await state;
-                if (frame === current) current.contentWindow?.postMessage(
-                    { type: "terminal:state", version, buffer }, "*", buffer ? [buffer] : [],
-                );
-            }, { once: true });
             figure.querySelector("figcaption")!.before(current);
             current.focus();
             hint.hidden = false;
             button.textContent = "Stop the terminal";
         },
+        // The frame asks as soon as it starts, so it waits for this download instead of starting its own.
+        async sendState(current) {
+            const pending = state;
+            state = undefined;
+            if (!pending) return;
+            current.contentWindow?.postMessage({ type: "terminal:state-loading", version }, "*");
+            const buffer = await pending;
+            if (frame === current) current.contentWindow?.postMessage(
+                { type: "terminal:state", version, buffer }, "*", buffer ? [buffer] : [],
+            );
+        },
         stop() {
             download?.abort();
             download = undefined;
+            state = undefined;
             frame?.remove();
             frame = undefined;
             hint.hidden = true;
@@ -73,6 +86,10 @@ window.addEventListener("message", (event) => {
     for (const terminal of terminals) {
         const frame = terminal.frame();
         if (!frame || event.source !== frame.contentWindow) continue;
+        if (event.data?.type === "terminal:state-request") {
+            void terminal.sendState(frame);
+            return;
+        }
         const button = terminal.figure.querySelector("button")!;
         if (event.data === "terminal:release-focus") {
             button.focus();

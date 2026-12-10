@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadTerminalIcons, waitForGuestOutput } from "../site/scripts/terminal-startup.ts";
+import { fetchBuffer } from "../site/scripts/terminal-assets.ts";
+import { hasWebAssembly, loadTerminalIcons, startupFailureMessage, waitForGuestOutput } from "../site/scripts/terminal-startup.ts";
 
 test("a rejected icon font download does not reject terminal startup", async (t) => {
     const savedFontFace = Object.getOwnPropertyDescriptor(globalThis, "FontFace");
@@ -76,4 +77,45 @@ test("after a hard startup failure neither a timeout nor late output updates rea
     t.mock.timers.tick(45_000);
     assert.equal(ready.mock.callCount(), 0);
     assert.equal(timedOut.mock.callCount(), 0);
+});
+
+test("startup detects when WebAssembly is turned off", () => {
+    assert.equal(hasWebAssembly(), true);
+    assert.equal(hasWebAssembly({}), false);
+});
+
+test("a startup failure names the error", () => {
+    assert.equal(
+        startupFailureMessage(new RangeError("Out of memory")),
+        "The terminal couldn't start (RangeError: Out of memory). Stop it and try again.",
+    );
+    assert.equal(startupFailureMessage(undefined), "The terminal couldn't start. Stop it and try again.");
+});
+
+test("a failed asset download names the file", async (t) => {
+    const fetch = t.mock.method(globalThis, "fetch", async () => { throw new TypeError("Load failed"); });
+    await assert.rejects(fetchBuffer("/terminal-assets/seabios.bin?v=abc"), {
+        name: "TypeError",
+        message: "Load failed for /terminal-assets/seabios.bin",
+    });
+    assert.equal(fetch.mock.callCount(), 3);
+});
+
+test("a dropped asset download is retried", async (t) => {
+    let calls = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+        calls++;
+        if (calls === 1) throw new TypeError("Load failed");
+        return new Response("bios");
+    });
+    assert.equal(new TextDecoder().decode(await fetchBuffer("/terminal-assets/seabios.bin")), "bios");
+    assert.equal(calls, 2);
+});
+
+test("an HTTP error is not retried", async (t) => {
+    const fetch = t.mock.method(globalThis, "fetch", async () => new Response("", { status: 404 }));
+    await assert.rejects(fetchBuffer("/terminal-assets/missing.bin?v=abc"), {
+        message: "Terminal download failed: 404 for /terminal-assets/missing.bin",
+    });
+    assert.equal(fetch.mock.callCount(), 1);
 });
