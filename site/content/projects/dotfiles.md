@@ -12,7 +12,8 @@ stack:
   - Ghostty
   - Coding Agent Configs
 order: 1
+media: dotfiles-terminal
 icon: vim
 ---
 
-My dotfiles! Easily installable config for my dev setup.
+My dotfiles! Easily installable config for my dev setup. Play around with my dotfiles in a real terminal below 👇

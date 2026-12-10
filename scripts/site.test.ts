@@ -183,11 +183,16 @@ describe("every page", () => {
     });
 });
 
-test("the terminal mounts from its page script and the embed has no site shell", () => {
+test("the terminal mounts from its page script on /terminal and /projects, and the embed has no site shell", () => {
     const page = doc("terminal.html");
     assert.equal(page.querySelector(".terminal-figure button")?.text, "Start the terminal");
     assert.equal(page.querySelector(".keyboard-hint")?.text, "Press Escape, then Tab to return to the Stop button.");
     assert.equal(page.querySelector("iframe"), null);
+    assert.ok(page.querySelector(".terminal-figure")?.hasAttribute("data-autostart"));
+    // /projects shows the same terminal under dotfiles, started only by its button
+    const projects = doc("projects.html").querySelector(".terminal-figure");
+    assert.equal(projects?.querySelector("button")?.text, "Start the terminal");
+    assert.ok(!projects.hasAttribute("data-autostart"));
     for (const file of htmlFiles.filter(file => file !== "terminal.html")) {
         assert.doesNotMatch(dist(file), /\/terminal-(?:embed|assets\/)/, file);
     }
