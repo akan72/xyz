@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fetchBuffer } from "../site/scripts/terminal-assets.ts";
 import { hasWebAssembly, loadTerminalIcons, startupFailureMessage, waitForGuestOutput } from "../site/scripts/terminal-startup.ts";
 
 test("a rejected icon font download does not reject terminal startup", async (t) => {
@@ -89,4 +90,12 @@ test("a startup failure names the error", () => {
         "The terminal couldn't start (RangeError: Out of memory). Stop it and try again.",
     );
     assert.equal(startupFailureMessage(undefined), "The terminal couldn't start. Stop it and try again.");
+});
+
+test("a failed asset download names the file", async (t) => {
+    t.mock.method(globalThis, "fetch", async () => { throw new TypeError("Load failed"); });
+    await assert.rejects(fetchBuffer("/terminal-assets/seabios.bin?v=abc"), {
+        name: "TypeError",
+        message: "Load failed for /terminal-assets/seabios.bin",
+    });
 });

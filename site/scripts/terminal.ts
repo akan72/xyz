@@ -1,5 +1,5 @@
 import { vmOptions } from "../../terminal/vm-options.ts";
-import { createPackLoader, fetchAsset, fetchBuffer, loadStartupState, terminalAssets, versionedAsset } from "./terminal-assets.ts";
+import { assetError, createPackLoader, fetchAsset, fetchBuffer, loadStartupState, terminalAssets, versionedAsset } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
 import { hasWebAssembly, loadTerminalIcons, missingWebAssemblyMessage, startupFailureMessage, waitForGuestOutput } from "./terminal-startup.ts";
 
@@ -41,7 +41,8 @@ if (figure && !hasWebAssembly()) {
                 prefetchPack(loadPack, index, "startup-0.bin");
                 return index;
             }),
-            WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version))),
+            WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version)))
+                .catch((error) => { throw assetError(files + "v86.wasm", error); }),
             fetchBuffer(files + "seabios.bin"),
             fetchBuffer(files + "vgabios.bin"),
             loadTerminalIcons(files + "SymbolsNerdFontMono-Regular.ttf"),

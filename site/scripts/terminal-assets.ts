@@ -3,14 +3,23 @@ export const parentStartup = "?startup=parent";
 export const terminalEmbedSrc = "/terminal-embed" + parentStartup + "#use-scheduling-api";
 const parentStateTimeoutMs = 5000;
 
+// Browsers report a failed fetch without its URL ("TypeError: Load failed"), so add the path.
+export function assetError(url: string, error: unknown) {
+    const cause = error instanceof Error ? error : new Error(String(error));
+    const named = new Error(`${cause.message} for ${url.split("?")[0]}`, { cause });
+    named.name = cause.name;
+    return named;
+}
+
 export async function fetchAsset(url: string, options?: RequestInit) {
-    const response = await fetch(url, options);
-    if (!response.ok) throw new Error("Terminal download failed: " + response.status);
+    const response = await fetch(url, options).catch((error) => { throw assetError(url, error); });
+    if (!response.ok) throw new Error(`Terminal download failed: ${response.status} for ${url.split("?")[0]}`);
     return response;
 }
 
 export async function fetchBuffer(url: string, options?: RequestInit) {
-    return (await fetchAsset(url, options)).arrayBuffer();
+    const response = await fetchAsset(url, options);
+    return response.arrayBuffer().catch((error) => { throw assetError(url, error); });
 }
 
 export function versionedAsset(url: string, version: string) {
