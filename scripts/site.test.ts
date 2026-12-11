@@ -341,6 +341,32 @@ describe("/writing", () => {
         assert.deepEqual(links.sort(), published.map((f) => `/writing/${f.replace(/\.mdx?$/, "")}`).sort());
     });
 
+    test("the desktop and compact contents link to the post's headings without duplicating them in Markdown", () => {
+        for (const file of published) {
+            const slug = `writing/${file.replace(/\.mdx?$/, "")}`;
+            const page = doc(`${slug}.html`);
+            const headings = page.querySelectorAll("article h2, article h3");
+            const menus = page.querySelectorAll("[data-post-contents]");
+            assert.equal(menus.length, headings.length ? 2 : 0, file);
+            if (headings.length) {
+                const compact = page.querySelector("details[data-post-contents]");
+                assert.ok(compact, file);
+                assert.ok(!compact.hasAttribute("open"), file);
+            }
+            for (const menu of menus) {
+                const links = menu.querySelectorAll('nav[aria-label="Contents"] a');
+                assert.deepEqual(links.map((link) => [decodeURIComponent(link.getAttribute("href") ?? ""), link.text]), headings.map((heading) => {
+                    const id = heading.getAttribute("id");
+                    assert.ok(id, heading.text);
+                    return [`#${id}`, heading.text];
+                }), file);
+            }
+            const markdown = dist(`${slug}.md`);
+            assert.ok(!markdown.includes(`](${SITE_URL}/${slug}#`), file);
+            assert.ok(!dist("llms-full.txt").includes(`](${SITE_URL}/${slug}#`), file);
+        }
+    });
+
     test("Case Studies links every case study where it was published, newest first", () => {
         const studies = readdirSync("site/content/case-studies").filter((f) => f.endsWith(".md")).map((f) => {
             const fm = frontmatter(`site/content/case-studies/${f}`);
