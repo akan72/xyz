@@ -1,7 +1,10 @@
 name: PR Preview Cleanup
 
+# pull_request_target runs this file, the scripts and package-lock.json from
+# the base branch, not the PR, so a PR can't change the step that gets the
+# Cloudflare token. Nothing here checks out or runs the PR's code.
 on:
-  pull_request:
+  pull_request_target:
     types: [closed]
 
 jobs:
@@ -11,12 +14,15 @@ jobs:
     # Forks never had a preview deployed (secrets aren't exposed to PRs
     # from forks), so there's nothing to clean up.
     if: github.event.pull_request.head.repo.full_name == github.repository
+    # The Cloudflare secrets live in the `cloudflare` environment, which only
+    # the master branch can use.
+    environment: cloudflare
     permissions:
       contents: read
       pull-requests: write
     steps:
-      # The delete script and wrangler.toml (which names the Worker) come from
-      # the commit this workflow runs from, so they always match it.
+      # The base branch's delete script and wrangler.toml (which names the
+      # Worker). pull_request_target checks out the base branch by default.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           persist-credentials: false
