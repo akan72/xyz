@@ -32,7 +32,14 @@ const PACKS = [
             await command("printf 'shell-%s\\n' ready", /shell-ready/);
         },
     },
-    { name: "shell", run: () => command("ls") },
+    {
+        name: "shell", run: async () => {
+            await command("ls");
+            await command("less ~/dotfiles/ALIASES.md", /Alias and keybinding reference/);
+            press("q");
+            await settle(PROMPT);
+        },
+    },
     {
         name: "nvim", run: async () => {
             await assertParked("/tmp/terminal-nvim/1", "editor");

@@ -7,6 +7,8 @@ Both shells start here.
 - `ls` lists the files.
 - `gl` shows Git history.
 - `nvim zshrc` opens the shell config.
+- Aliases and keybindings:
+  `less ~/dotfiles/ALIASES.md`
 - Run `vimtutor` for Neovim's built-in tutorial.
 
 To switch panes:
