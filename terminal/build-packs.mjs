@@ -136,7 +136,9 @@ emulator.add_listener("emulator-loaded", async () => {
     const reported = Buffer.from(screen().match(geometry)[1], "base64").toString();
     const panes = Array.from(reported.matchAll(/^(%\d+):(\d+):(\d+):(\d+):(\d+):([01]):([^:\n]*):([^\n]*)$/gm),
         ([, id, y, x, rows, cols, active, command, cwd]) => ({ id, y: +y, x: +x, rows: +rows, cols: +cols, active: active === "1", command, cwd }));
-    const guide = panes.find(pane => !pane.x && !pane.y && !pane.active && pane.command === "nvim");
+    // The guide's Neovim runs under the pane's shell, which tmux reports as its
+    // command; the guide check below asks that Neovim for its windows.
+    const guide = panes.find(pane => !pane.x && !pane.y && !pane.active);
     const shell = panes.find(pane => pane.x && !pane.y && pane.active);
     if (panes.length !== 2 || !guide || !shell || shell.x !== guide.cols + 1 || guide.cols <= shell.cols ||
         guide.rows !== shell.rows || panes.some(pane => pane.cwd !== "/home/visitor/dotfiles")) {
