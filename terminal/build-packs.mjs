@@ -136,7 +136,7 @@ emulator.add_listener("emulator-loaded", async () => {
     const reported = Buffer.from(screen().match(geometry)[1], "base64").toString();
     const panes = Array.from(reported.matchAll(/^(%\d+):(\d+):(\d+):(\d+):(\d+):([01]):([^:\n]*):([^\n]*)$/gm),
         ([, id, y, x, rows, cols, active, command, cwd]) => ({ id, y: +y, x: +x, rows: +rows, cols: +cols, active: active === "1", command, cwd }));
-    const guide = panes.find(pane => !pane.x && !pane.y && !pane.active && pane.command === "nvim");
+    const guide = panes.find(pane => !pane.x && !pane.y && !pane.active);
     const upper = panes.find(pane => pane.x && !pane.y && pane.active);
     const lower = panes.find(pane => pane.x && pane.y && !pane.active && pane.command === "zsh");
     if (panes.length !== 3 || !guide || !upper || !lower || upper.x !== guide.cols + 1 ||
@@ -198,6 +198,12 @@ emulator.add_listener("emulator-loaded", async () => {
     await nvim("test.md", "test.md", /Try the dotfiles/);
     await command("other_tutor_slot=/tmp/vimtutor-preload-2; until [[ -d \"$tutor_slot/ready\" && -d \"$other_tutor_slot/ready\" ]]; do sleep 1; done; printf 'tutor-slots-%s\\n' ready", /tutor-slots-ready/);
     console.log("Closing a resident Neovim pane stopped its headless editor; the replenished slot opened test.md and both Tutor slots remained usable.");
+
+    press(`tmux select-pane -t ${guide.id}; tmux refresh-client\r`);
+    await settle(/Try the dotfiles/);
+    await command("\x1b:wqa");
+    await command(`test -n "$ZSH_VERSION" && test "$PWD" = "$HOME/dotfiles" && test "$TMUX_PANE" = ${guide.id} && printf 'guide-%s\\n' shell`, /guide-shell/);
+    console.log("Saving and quitting the guide with :wqa left a working shell in the same tmux pane.");
     emulator.stop();
 
     mkdirSync(dir + "packs");

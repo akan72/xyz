@@ -12,7 +12,6 @@ let resume: Terminal[] = [];
 
 function mount(figure: HTMLElement): Terminal {
     const button = figure.querySelector("button")!;
-    const hint = figure.querySelector<HTMLElement>(".keyboard-hint")!;
     const version = figure.dataset.assetVersion ?? "";
     let frame: HTMLIFrameElement | undefined;
     let download: AbortController | undefined;
@@ -33,7 +32,6 @@ function mount(figure: HTMLElement): Terminal {
             current.src = terminalEmbedSrc;
             figure.querySelector("figcaption")!.before(current);
             current.focus();
-            hint.hidden = false;
             button.textContent = "Stop the terminal";
         },
         // The frame asks as soon as it starts, so it waits for this download instead of starting its own.
@@ -53,7 +51,6 @@ function mount(figure: HTMLElement): Terminal {
             state = undefined;
             frame?.remove();
             frame = undefined;
-            hint.hidden = true;
             button.textContent = "Start the terminal";
         },
     };
