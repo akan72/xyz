@@ -57,7 +57,9 @@ config_home=$(mktemp -d) || exit 1
 trap 'rm -rf -- "$config_home"' EXIT
 if [ "$#" = 1 ] && [ -f "$1" ]; then
     gruvbox=$HOME/.local/share/nvim/lazy/gruvbox.nvim
-    XDG_CONFIG_HOME="$config_home" nvim --clean --cmd "set rtp^=$gruvbox" \
+    # The guide sets its own colors, so skip the terminal queries, whose 100 ms
+    # timeout the VM can miss while the shells start (E1568).
+    NVIM_NOTTYFAST=1 XDG_CONFIG_HOME="$config_home" nvim --clean --cmd "set rtp^=$gruvbox" \
         -c 'set background=dark termguicolors laststatus=1 | colorscheme gruvbox | let guide = argv(0) | Tutor' \
         -c 'exe "topleft split" fnameescape(guide) | exe "resize" line("$")' \
         -c 'setlocal wrap linebreak nonumber norelativenumber signcolumn=no winfixheight | wincmd j' \

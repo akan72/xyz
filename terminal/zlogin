@@ -3,9 +3,10 @@ if [[ -o interactive && -z $TMUX && $(tty) == /dev/hvc0 ]]; then
     # Create the demo before sourcing the default session hook, and replace
     # after-new-window's fixed-size splits so Ctrl+A c fits browser widths.
     # The guide pane types vimtutor into its own shell, so quitting the
-    # tutorial returns to a shell that is already loaded.
+    # tutorial returns to a shell that is already loaded. clear drops the
+    # typed command, which the tty echoes before zsh is ready.
     tmux -f /dev/null new-session -s demo -c "$PWD" \; \
-        send-keys 'vimtutor test.md' Enter \; \
+        send-keys 'clear; vimtutor test.md' Enter \; \
         source-file "$HOME/.tmux.conf" \; \
         set-hook -g after-new-window 'split-window -h -l 35% -c "#{pane_current_path}" ; select-pane -L' \; \
         split-window -h -l 35% -c "$PWD" \; \
