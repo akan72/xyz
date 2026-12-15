@@ -42,7 +42,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         if (ready === -1 || !text.slice(ready + "shell-ready".length).includes("➜")) return;
         phase = "editors";
         output = "";
-        terminal.key(" (nvim --terminal-preload </dev/null >/dev/null 2>&1 &) && until [[ -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editors-%s\\n' ready\r");
+        terminal.key(" (VIMTUTOR_PRELOAD=1 vimtutor </dev/null >/dev/null 2>&1 & nvim --terminal-preload </dev/null >/dev/null 2>&1 &) && until [[ -d /tmp/vimtutor-preload-1/ready && -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editors-%s\\n' ready\r");
         return;
     }
     if (phase === "editors") {

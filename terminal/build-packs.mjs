@@ -44,13 +44,15 @@ const PACKS = [
     { name: "git", run: () => command("gl", /Public demo dotfiles/) },
     {
         name: "tutor", run: async () => {
+            await assertParked("/tmp/vimtutor-preload-1", "tutor");
             await command("vimtutor", /Welcome to the Neovim Tutorial/);
-            press(":exe 'edit' stdpath('config')..'/init.lua' | lua assert(vim.fn.getcwd() == vim.env.HOME .. '/dotfiles'); assert(vim.env.XDG_CONFIG_HOME:match('^/tmp/tmp%.')); assert(vim.fn.expand('%:p') == vim.env.XDG_CONFIG_HOME .. '/nvim/init.lua'); vim.fn.mkdir(vim.fn.stdpath('config'), 'p'); vim.fn.writefile({'first lesson'}, vim.fn.expand('%:p')); print('tutor-config-' .. 'isolated')\r");
+            press(":exe 'edit' stdpath('config')..'/init.lua' | lua assert(vim.fn.getcwd() == vim.env.HOME .. '/dotfiles'); assert(vim.env.XDG_CONFIG_HOME == '/tmp/vimtutor-preload-1'); assert(vim.fn.expand('%:p') == vim.env.XDG_CONFIG_HOME .. '/nvim/init.lua'); vim.fn.mkdir(vim.fn.stdpath('config'), 'p'); vim.fn.writefile({'first lesson'}, vim.fn.expand('%:p')); print('tutor-config-' .. 'isolated')\r");
             await settle(/tutor-config-isolated/);
             press(":q!\r");
             await settle(PROMPT);
+            // Depending on whether the slot has refilled, a cold or parked Neovim.
             await command("vimtutor", /Welcome to the Neovim Tutorial/);
-            press(":lua assert(vim.env.XDG_CONFIG_HOME:match('^/tmp/tmp%.')); assert(vim.fn.filereadable(vim.fn.stdpath('config') .. '/init.lua') == 0); print('tutor-config-' .. 'fresh')\r");
+            press(":lua assert(vim.env.XDG_CONFIG_HOME:match('^/tmp/tmp%.') or vim.env.XDG_CONFIG_HOME == '/tmp/vimtutor-preload-1'); assert(vim.fn.filereadable(vim.fn.stdpath('config') .. '/init.lua') == 0); print('tutor-config-' .. 'fresh')\r");
             await settle(/tutor-config-fresh/);
             press(":q!\r");
             await settle(PROMPT);
@@ -183,6 +185,13 @@ emulator.add_listener("emulator-loaded", async () => {
         console.log(`At ${cols} columns: guide ${left}, shell ${right}.`);
     }
     console.log("Vimtutor opened the built-in tutorial with a fresh, isolated config on both launches.");
+    await command("tutor_slot=/tmp/vimtutor-preload-1; until [[ -d \"$tutor_slot/ready\" ]]; do sleep 1; done; printf 'slot-%s\\n' ready", /slot-ready/);
+    await command("pane=$(tmux split-window -dP -F '#{pane_id}' -c \"$PWD\" 'exec vimtutor'); until tmux capture-pane -pt \"$pane\" | grep -q 'Welcome to the Neovim Tutorial'; do sleep 1; done; printf 'tutor-pane-%s\\n' attached", /tutor-pane-attached/);
+    await command("pid=$(pgrep -f '^/usr/bin/nvim --headless --listen /tmp/vimtutor-preload-1/'); test -n \"$pid\" && test -d /tmp/vimtutor-preload-1/claimed && tmux kill-pane -t \"$pane\" && printf 'tutor-pane-%s\\n' closed", /tutor-pane-closed/);
+    await command("until ! kill -0 \"$pid\" 2>/dev/null && [[ -d \"$tutor_slot/ready\" ]]; do sleep 1; done; printf 'tutor-slot-%s\\n' replenished", /tutor-slot-replenished/);
+    await command("vimtutor", /Welcome to the Neovim Tutorial/);
+    await command(":lua assert(vim.env.XDG_CONFIG_HOME == '/tmp/vimtutor-preload-1'); vim.cmd('qa!')");
+    console.log("Closing a Tutor pane stopped its headless editor and the replenished slot opened the tutorial again.");
     await command("pane=$(tmux split-window -dP -F '#{pane_id}' -c \"$PWD\" 'exec nvim'); until tmux capture-pane -pt \"$pane\" | grep -q 'NORMAL'; do sleep 1; done; printf 'editor-pane-%s\\n' attached", /editor-pane-attached/);
     await command("pid=$(pgrep -f '^/usr/bin/nvim --headless --listen /tmp/terminal-nvim/1/session\\.'); test -n \"$pid\" && test -d /tmp/terminal-nvim/1/claimed && tmux kill-pane -t \"$pane\" && printf 'editor-pane-%s\\n' closed", /editor-pane-closed/);
     await command("until ! kill -0 \"$pid\" 2>/dev/null && [[ -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editor-slot-%s\\n' replenished", /editor-slot-replenished/);
