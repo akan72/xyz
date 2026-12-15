@@ -1,15 +1,17 @@
 #!/bin/sh
 # Neovim's own tutorial, without the demo's editor configuration, so its
 # lessons can't overwrite the dotfiles. The first tmux pane passes the
-# guide (test.md) to show above the tutorial.
+# guide (test.md) to show above the tutorial; closing either window exits,
+# as the tutorial's :q! lesson expects.
 config_home=$(mktemp -d) || exit 1
+trap 'rm -rf -- "$config_home"' EXIT
 if [ "$#" = 1 ] && [ -f "$1" ]; then
     gruvbox=$HOME/.local/share/nvim/lazy/gruvbox.nvim
-    # The pane closes with Neovim, so leave the (tmpfs) config dir behind.
-    XDG_CONFIG_HOME="$config_home" exec nvim --clean --cmd "set rtp^=$gruvbox" \
-        -c 'set background=dark termguicolors laststatus=1 | colorscheme gruvbox' \
-        -c 'setlocal wrap linebreak nonumber norelativenumber signcolumn=no winfixheight' \
-        -c 'exe "resize" line("$") | belowright split | Tutor' -- "$1"
+    XDG_CONFIG_HOME="$config_home" nvim --clean --cmd "set rtp^=$gruvbox" \
+        -c 'set background=dark termguicolors laststatus=1 | colorscheme gruvbox | let guide = argv(0) | Tutor' \
+        -c 'exe "topleft split" fnameescape(guide) | exe "resize" line("$")' \
+        -c 'setlocal wrap linebreak nonumber norelativenumber signcolumn=no winfixheight | wincmd j' \
+        -c 'autocmd WinClosed * ++once call timer_start(0, {-> execute("qa!")})' -- "$1"
+    exit
 fi
-trap 'rm -rf -- "$config_home"' EXIT
 XDG_CONFIG_HOME="$config_home" nvim --clean +Tutor
