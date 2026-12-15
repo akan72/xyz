@@ -26,7 +26,7 @@ const PACKS = [
             terminal.resize(160, 40);
             press("\x01r");
             await settle(/Try the dotfiles/);
-            if (!screen().includes("Welcome to the Neovim Tutorial")) throw new Error("The restored guide pane is missing the tutorial");
+            if (!screen().includes("Welcome to the Neovim Tutorial")) throw new Error("The restored demo is missing the tutorial pane");
             await command("printf 'shell-%s\\n' ready", /shell-ready/);
         },
     },
@@ -138,16 +138,19 @@ emulator.add_listener("emulator-loaded", async () => {
     const reported = Buffer.from(screen().match(geometry)[1], "base64").toString();
     const panes = Array.from(reported.matchAll(/^(%\d+):(\d+):(\d+):(\d+):(\d+):([01]):([^:\n]*):([^\n]*)$/gm),
         ([, id, y, x, rows, cols, active, command, cwd]) => ({ id, y: +y, x: +x, rows: +rows, cols: +cols, active: active === "1", command, cwd }));
-    // The guide's Neovim runs under the pane's shell, which tmux reports as its
-    // command; the guide check below asks that Neovim for its windows.
-    const guide = panes.find(pane => !pane.x && !pane.y && !pane.active);
-    const shell = panes.find(pane => pane.x && !pane.y && pane.active);
-    if (panes.length !== 2 || !guide || !shell || shell.x !== guide.cols + 1 || guide.cols <= shell.cols ||
-        guide.rows !== shell.rows || panes.some(pane => pane.cwd !== "/home/visitor/dotfiles")) {
+    // Each editor runs under its pane's shell, which tmux reports as the
+    // command; the checks below ask those Neovims for their windows.
+    const tutor = panes.find(pane => !pane.x && !pane.y && !pane.active);
+    const guide = panes.find(pane => pane.x && !pane.y && !pane.active);
+    const shell = panes.find(pane => pane.x && pane.y && pane.active);
+    if (panes.length !== 3 || !tutor || !guide || !shell || guide.x !== tutor.cols + 1 || shell.x !== guide.x ||
+        tutor.cols <= guide.cols || shell.cols !== guide.cols || shell.y !== guide.rows + 1 ||
+        tutor.rows !== guide.rows + shell.rows + 1 || panes.some(pane => pane.cwd !== "/home/visitor/dotfiles")) {
         throw new Error(`Unexpected restored pane layout: ${JSON.stringify(reported)}`);
     }
 
-    await command(`tmux send-keys -t ${guide.id} ":echo join([fnamemodify(bufname(winbufnr(1)), ':t'), getwinvar(1, '&wrap'), getwinvar(1, '&linebreak'), &filetype], ':')" Enter`, /test\.md:1:1:tutor/);
+    await command(`tmux send-keys -t ${tutor.id} ":echo join([&filetype, winnr('$'), g:colors_name], '-')" Enter`, /tutor-1-gruvbox/);
+    await command(`tmux send-keys -t ${guide.id} ":echo join([expand('%:t'), &wrap, &linebreak, &number, winnr('$'), g:colors_name], '-')" Enter`, /test\.md-1-1-0-1-gruvbox/);
     await command('test "$(id -un)" = visitor && test "$HOME" = /home/visitor && test -w "$HOME" && printf "guest-%s\\n" visitor', /guest-visitor/);
     await command('test -f test.md && test -z "$(git status --porcelain)" && printf "guide-%s\\n" clean', /guide-clean/);
     await command('test "$LANG" = C.UTF-8 && test "$(git config user.email)" = demo@example.invalid && test "$(git config core.pager)" = cat && printf "guest-%s\\n" ok', /guest-ok/);
@@ -159,7 +162,7 @@ emulator.add_listener("emulator-loaded", async () => {
     await command("test -d /tmp/terminal-nvim/1/ready && printf 'slot-%s\\n' preserved", /slot-preserved/);
     console.log("Neovim honored the shell override without claiming the resident slot.");
     await command("test \"$(tmux show-options -gv status-interval)\" = 2 && [[ $(tmux show-options -gv status-right) == *powerline.sh* ]] && printf 'status-%s\\n' restored", /status-restored/);
-    console.log("Demo restored in ~/dotfiles with a wrapping guide above Neovim's tutorial in the wider left pane and the focused shell on the right. Git is clean; the guest has only loopback; Neovim loaded gruvbox.");
+    console.log("Demo restored in ~/dotfiles with Neovim's tutorial in the wider left pane, the wrapping guide without a file tree at the top right, and the focused shell below it. Git is clean; the guest has only loopback; Neovim loaded gruvbox.");
 
     await command("tmux resize-pane -Z");
     terminal.resize(100, 40);
@@ -172,17 +175,17 @@ emulator.add_listener("emulator-loaded", async () => {
     console.log("The shell stayed zoomed across a console resize.");
     await command("tmux resize-pane -Z");
 
-    const widths = /(\d+),(\d+);/;
+    const widths = /(\d+),(\d+),(\d+);/;
     for (const cols of [50, 160]) {
         terminal.resize(cols, 40);
         press("\x01r");
         await settle();
         await command(`printf '%s;\\n' "$(tmux list-panes -F '#{pane_width}' | paste -sd,)"`, widths);
-        const [left, right] = screen().match(widths).slice(1).map(Number);
-        if (left !== Math.floor(cols * 0.65) || left + right + 1 !== cols) {
-            throw new Error(`Unexpected pane widths at ${cols} columns: ${left}, ${right}`);
+        const [left, top, right] = screen().match(widths).slice(1).map(Number);
+        if (left !== Math.floor(cols * 0.65) || top !== right || left + right + 1 !== cols) {
+            throw new Error(`Unexpected pane widths at ${cols} columns: ${left}, ${top}, ${right}`);
         }
-        console.log(`At ${cols} columns: guide ${left}, shell ${right}.`);
+        console.log(`At ${cols} columns: tutorial ${left}, guide and shell ${right}.`);
     }
     console.log("Vimtutor opened the built-in tutorial with a fresh, isolated config on both launches.");
     await command("tutor_slot=/tmp/vimtutor-preload-1; until [[ -d \"$tutor_slot/ready\" ]]; do sleep 1; done; printf 'slot-%s\\n' ready", /slot-ready/);

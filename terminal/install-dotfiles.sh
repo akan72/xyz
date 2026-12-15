@@ -57,7 +57,7 @@ sed -i "s/^export LANG='en_US\\.UTF-8'$/export LANG='C.UTF-8'/" dotfiles/shared.
 # prompt, so leave the branch out of the tmux status and the zsh prompt;
 # git and gl still work when typed.
 sed -i -E 's/^(\t+)"(vcs_branch|now_playing|battery|weather) /\1#"\2 /' dotfiles/tmux-powerline/themes/theme.sh
-# Leave room for the guide beside the tree in the browser's left pane.
+# Keep the tree narrow in the browser's small panes.
 sed -i '/-- Turn on adaptive size/d; s/adaptive_size = true/width = function() return math.min(22, math.floor(vim.o.columns \/ 2)) end/' \
     dotfiles/nvim/lua/config/plugins/nvim-tree.lua
 # Mason has no 32-bit server builds, and the offline guest has no C compiler for treesitter.

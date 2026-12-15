@@ -27,7 +27,7 @@ emulator.add_listener("emulator-ready", () => {
 emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     output += decoder.decode(bytes, { stream: true });
     if (phase === "login") {
-        // Wait for the guide above the tutorial and the shell's robbyrussell prompt.
+        // Wait for the tutorial, the guide and the shell's robbyrussell prompt.
         if (!output.includes("Try the dotfiles") || !output.includes("Welcome to the Neovim Tutorial") || !output.includes("➜")) return;
         console.log(`Logged in after ${seconds()} s`);
         phase = "prime";
