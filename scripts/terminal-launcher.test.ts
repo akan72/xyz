@@ -9,7 +9,7 @@ import { terminalEmbedSrc } from "../site/scripts/terminal-assets.ts";
 const launcher = stripTypeScriptTypes(readFileSync(new URL("../site/scripts/terminal-launcher.ts", import.meta.url), "utf8"))
     .replace(/^import .*\n/, "");
 
-function mount(mode = "nearby", saveData = false, reduced = false) {
+function mount(mode = "nearby", saveData = false, reduced = false, wasm = true) {
     const handlers = new Map<string, (event: unknown) => void>();
     const button = { textContent: "Start the terminal", addEventListener: handlers.set.bind(handlers), focus() {} };
     const hint = { hidden: true };
@@ -36,7 +36,7 @@ function mount(mode = "nearby", saveData = false, reduced = false) {
         querySelector: (selector: string) => elements[selector],
     };
     runInNewContext(launcher, {
-        AbortController, terminalEmbedSrc,
+        AbortController, terminalEmbedSrc, WebAssembly: wasm ? WebAssembly : undefined,
         loadState: async (_version: string, _signal: AbortSignal, count: number) => { fetches.push(count); return new ArrayBuffer(1); },
         navigator: { connection: { saveData } },
         window: { innerHeight: 800, matchMedia: () => ({ matches: reduced }), addEventListener: handlers.set.bind(handlers) },
@@ -101,4 +101,16 @@ test("the dedicated terminal starts immediately without focus", () => {
     assert.deepEqual(app.frames, [terminalEmbedSrc]);
     app.message("terminal:ready");
     assert.equal(app.focused(), 0);
+});
+
+test("without WebAssembly the button opens the unsupported message without downloading the snapshot", () => {
+    for (const mode of ["nearby", "immediate"]) {
+        const app = mount(mode, false, false, false);
+        assert.equal(app.isObserved(), false);
+        assert.deepEqual(app.frames, []);
+        assert.deepEqual(app.fetches, []);
+        app.click();
+        assert.deepEqual(app.frames, [terminalEmbedSrc]);
+        assert.deepEqual(app.fetches, []);
+    }
 });

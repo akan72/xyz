@@ -13,7 +13,7 @@ let resume: Terminal[] = [];
 
 function allowsAutostart() {
     const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
-    return !connection?.saveData && !window.matchMedia("(prefers-reduced-data: reduce)").matches;
+    return typeof WebAssembly !== "undefined" && !connection?.saveData && !window.matchMedia("(prefers-reduced-data: reduce)").matches;
 }
 
 function mount(figure: HTMLElement): Terminal {
@@ -36,10 +36,12 @@ function mount(figure: HTMLElement): Terminal {
             observer = undefined;
             focusWhenReady = focus;
             const current = frame = document.createElement("iframe");
-            const controller = download = new AbortController();
             // Fetch public state under the page's origin so it can use the browser
             // cache across new opaque-origin frames. The frame does not choose what to fetch.
-            state = loadState(version, controller.signal, partCount).catch(() => null);
+            if (typeof WebAssembly !== "undefined") {
+                const controller = download = new AbortController();
+                state = loadState(version, controller.signal, partCount).catch(() => null);
+            }
             current.title = "Dotfiles terminal";
             current.setAttribute("sandbox", "allow-scripts");
             current.referrerPolicy = "no-referrer";
