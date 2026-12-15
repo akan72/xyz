@@ -43,7 +43,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         phase = "guide";
         output = "";
         // Launch the guide from an initialized interactive shell so :wqa returns to it.
-        terminal.key(String.raw` until [[ $(tmux capture-pane -pt :.0) == *➜* ]]; do sleep 1; done; tmux send-keys -lt :.0 ' nvim -c "autocmd VimEnter * ++once call win_execute(bufwinid(\"test.md\"), \"setlocal wrap linebreak nonumber norelativenumber signcolumn=no\")" test.md' && tmux send-keys -t :.0 Enter && printf 'guide-%s\n' started` + "\r");
+        terminal.key(String.raw` until [[ $(tmux capture-pane -pt :.0) == *➜* ]]; do sleep 1; done; tmux send-keys -lt :.0 ' clear; nvim -c "autocmd VimEnter * ++once call win_execute(bufwinid(\"test.md\"), \"setlocal wrap linebreak nonumber norelativenumber signcolumn=no\")" -c "lua require([[vim.lsp.client]]); require([[mason-core.terminator]])" test.md' && tmux send-keys -t :.0 Enter && printf 'guide-%s\n' started` + "\r");
         return;
     }
     if (phase === "guide") {

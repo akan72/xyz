@@ -146,7 +146,7 @@ emulator.add_listener("emulator-loaded", async () => {
         throw new Error(`Unexpected restored pane layout: ${JSON.stringify(reported)}`);
     }
 
-    await command(`tmux send-keys -t ${guide.id} ":echo join([expand('%:t'), &l:wrap, &l:linebreak], ':')" Enter`, /test\.md:1:1/);
+    await command(`tmux send-keys -t ${guide.id} ":echo join([expand('%:t'), &l:wrap, &l:linebreak, &ttyfast], ':')" Enter`, /test\.md:1:1:0/);
     await command('test "$(id -un)" = visitor && test "$HOME" = /home/visitor && test -w "$HOME" && printf "guest-%s\\n" visitor', /guest-visitor/);
     await command('test -f test.md && test -z "$(git status --porcelain)" && printf "guide-%s\\n" clean', /guide-clean/);
     await command('test "$LANG" = C.UTF-8 && test "$(git config user.email)" = demo@example.invalid && test "$(git config core.pager)" = cat && printf "guest-%s\\n" ok', /guest-ok/);
