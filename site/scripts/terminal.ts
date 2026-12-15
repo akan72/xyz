@@ -51,8 +51,8 @@ if (figure && !hasWebAssembly()) {
 
         screen.hidden = false;
         class EmbeddedTerminal extends Terminal {
-            override focus() {
-                if (document.hasFocus()) super.focus();
+            override focus(requestedByParent = false) {
+                if (requestedByParent || document.hasFocus()) super.focus();
             }
         }
         const term = new EmbeddedTerminal({
@@ -90,7 +90,7 @@ if (figure && !hasWebAssembly()) {
         });
         window.addEventListener("focus", () => term.focus());
         window.addEventListener("message", (event) => {
-            if (event.source === window.parent && event.data === "terminal:focus") term.focus();
+            if (event.source === window.parent && event.data === "terminal:focus") term.focus(true);
         });
         fit.fit();
 
