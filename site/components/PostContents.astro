@@ -39,13 +39,13 @@ const headings = Astro.props.headings.filter(({ depth, slug }) => (depth === 2 |
     :global(article :is(h2, h3)[id]) { scroll-margin-top: 4rem; }
     .rail { display: none; }
 
-    /* The rail sits in the frame's right column, beside the 70ch prose */
+    /* The rail sits in the frame's left column, under the header, beside the 70ch prose */
     @media (min-width: 1024px) {
         .inline { display: none; }
-        .rail { display: block; position: absolute; inset-block: 0; inset-inline-end: 0; width: 12rem; }
+        .rail { display: block; position: absolute; inset-block: 0; inset-inline-start: 0; width: 12rem; }
         .rail nav { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow: auto; }
         .rail ul { padding-inline-start: 0; }
-        :global(article:has(> .rail)) { padding-inline-end: 14rem; }
+        :global(article:has(> .rail)) { padding-inline-start: 14rem; }
         :global(article :is(h2, h3)[id]) { scroll-margin-top: 1rem; }
     }
 </style>
