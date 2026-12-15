@@ -5,12 +5,13 @@ VM has neither an emulated NIC nor a network relay. The terminal renderer is
 inside an opaque-origin sandboxed iframe; the Worker also applies a Content
 Security Policy allowing downloads only from the public terminal asset path.
 Stopping the terminal or leaving the page discards the guest's writes.
-All three tmux panes start in `~/dotfiles`. The full-height Neovim pane on the
-left opens `test.md` beside the checkout's file tree, and two equal-height zsh
-panes sit on the right with the upper one focused. The tree's icons use Symbols
-Nerd Font Mono, served with the MIT license included in the Nerd Fonts release.
-Run `vimtutor` in a shell to open Neovim's original interactive tutorial offline,
-without loading the demo's editor configuration.
+Both tmux panes start in `~/dotfiles`. The wider left pane shows `test.md`
+above Neovim's original interactive tutorial, which runs offline without the
+demo's editor configuration (as `vimtutor` does in a shell), and the focused
+zsh pane sits on the right. Running `nvim` opens the dotfiles' editor beside the
+checkout's file tree. The tree's icons use Symbols Nerd Font Mono, cut down to
+the glyphs the guest's files use and served with the MIT license included in
+the Nerd Fonts release.
 
 The guest installs a pinned, allowlisted snapshot of Alex's public shell, tmux,
 Git and Neovim configuration with its plugins. No host home directory,
@@ -23,7 +24,7 @@ replaying the saved VM state.
 ## Build locally
 
 On Linux with Docker able to run `linux/386` containers, Node 22.18+, Python
-with `zstandard`, `zstd`, curl and unzip:
+with `zstandard` and `fonttools`, `zstd`, curl and unzip:
 
 ```sh
 npm ci
