@@ -79,7 +79,7 @@ function mount(figure: HTMLElement): Terminal {
         else terminal.start(true);
     });
     if (allowsAutostart()) {
-        if (figure.dataset.autostart === "immediate") terminal.start();
+        if (figure.dataset.autostart === "immediate") terminal.start(true);
         else if (figure.dataset.autostart === "nearby" && typeof IntersectionObserver !== "undefined") {
             observer = new IntersectionObserver((entries) => {
                 if (observer && figure.isConnected && !figure.closest("[data-outgoing-page]") && allowsAutostart() &&

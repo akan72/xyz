@@ -96,11 +96,12 @@ test("Save-Data and reduced-data prevent autostart but leave the button usable",
     }
 });
 
-test("the dedicated terminal starts immediately without focus", () => {
+test("the dedicated terminal starts immediately and focuses shell input when ready", () => {
     const app = mount("immediate");
     assert.deepEqual(app.frames, [terminalEmbedSrc]);
+    assert.equal(app.focused(), 1);
     app.message("terminal:ready");
-    assert.equal(app.focused(), 0);
+    assert.deepEqual(app.sent, ["terminal:focus"]);
 });
 
 test("without WebAssembly the button opens the unsupported message without downloading the snapshot", () => {
