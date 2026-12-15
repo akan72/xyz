@@ -1,7 +1,7 @@
 #!/bin/sh
 # Neovim's own tutorial, without the demo's editor configuration, so its
 # lessons can't overwrite the dotfiles. The first tmux pane passes the
-# guide (test.md) to show above the tutorial; closing either window exits,
+# guide (test.md) to show above the tutorial; quitting the tutorial exits,
 # as the tutorial's :q! lesson expects.
 config_home=$(mktemp -d) || exit 1
 trap 'rm -rf -- "$config_home"' EXIT
@@ -11,7 +11,7 @@ if [ "$#" = 1 ] && [ -f "$1" ]; then
         -c 'set background=dark termguicolors laststatus=1 | colorscheme gruvbox | let guide = argv(0) | Tutor' \
         -c 'exe "topleft split" fnameescape(guide) | exe "resize" line("$")' \
         -c 'setlocal wrap linebreak nonumber norelativenumber signcolumn=no winfixheight | wincmd j' \
-        -c 'autocmd WinClosed * ++once call timer_start(0, {-> execute("qa!")})' -- "$1"
+        -c 'autocmd QuitPre <buffer> qa!' -- "$1"
     exit
 fi
 XDG_CONFIG_HOME="$config_home" nvim --clean +Tutor
