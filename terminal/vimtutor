@@ -58,9 +58,10 @@ trap 'rm -rf -- "$config_home"' EXIT
 if [ "$#" = 1 ] && [ "$1" = --demo ]; then
     gruvbox=$HOME/.local/share/nvim/lazy/gruvbox.nvim
     # The pane sets its own colors, so skip the terminal queries, whose 100 ms
-    # timeout the VM can miss while the shells start (E1568).
+    # timeout the VM can miss while the shells start (E1568). A restored VM can
+    # take seconds to redraw, past the default redrawtime that turns off syntax.
     NVIM_NOTTYFAST=1 XDG_CONFIG_HOME="$config_home" nvim --clean --cmd "set rtp^=$gruvbox" \
-        -c 'set background=dark termguicolors | colorscheme gruvbox' -c Tutor -c 'silent! only'
+        -c 'set background=dark termguicolors redrawtime=10000 | colorscheme gruvbox' -c Tutor -c 'silent! only'
     exit
 fi
 XDG_CONFIG_HOME="$config_home" nvim --clean +Tutor
