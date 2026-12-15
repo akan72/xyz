@@ -201,9 +201,16 @@ emulator.add_listener("emulator-loaded", async () => {
 
     press(`tmux select-pane -t ${guide.id}; tmux refresh-client\r`);
     await settle(/Try the dotfiles/);
-    await command("\x1b:wqa");
+    const quitStarted = performance.now();
+    press("\x1b:wqa\r");
+    const promptTimeout = 5000;
+    while (!/➜ +dotfiles/.test(screen()) && performance.now() - quitStarted < promptTimeout) await sleep(25);
+    const promptMs = Math.round(performance.now() - quitStarted);
+    if (promptMs >= promptTimeout) {
+        throw new Error(`No guide shell prompt within ${promptTimeout} ms of :wqa. Recent console output: ${JSON.stringify(screen().slice(-500))}`);
+    }
     await command(`test -n "$ZSH_VERSION" && test "$PWD" = "$HOME/dotfiles" && test "$TMUX_PANE" = ${guide.id} && printf 'guide-%s\\n' shell`, /guide-shell/);
-    console.log("Saving and quitting the guide with :wqa left a working shell in the same tmux pane.");
+    console.log(`Saving and quitting the guide with :wqa restored the prompt in ${promptMs} ms (limit ${promptTimeout} ms) and left a working shell in the same tmux pane.`);
     emulator.stop();
 
     mkdirSync(dir + "packs");
