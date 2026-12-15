@@ -47,7 +47,7 @@ const icons: Record<NonNullable<(typeof projects)[number]["icon"]>, string> = { 
                 {media === "vesta-demo" && <VestaPreview />}
                 {media === "mingus-3d" && <MingusEmbed />}
                 {media === "pangea-board" && <PangeaEmbed />}
-                {media === "dotfiles-terminal" && <TerminalEmbed />}
+                {media === "dotfiles-terminal" && <TerminalEmbed autostart="nearby" />}
                 {/* Opens at the move from Fly.io to Cloudflare Workers */}
                 {media === "repo-history" && <RepoFigure at="157e55a" />}
             </li>

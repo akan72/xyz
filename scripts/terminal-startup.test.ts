@@ -14,8 +14,28 @@ test("a rejected icon font download does not reject terminal startup", async (t)
         if (savedFontFace) Object.defineProperty(globalThis, "FontFace", savedFontFace);
         else Reflect.deleteProperty(globalThis, "FontFace");
     });
-    await loadTerminalIcons("/terminal-assets/SymbolsNerdFontMono-Regular.ttf");
+    assert.equal(await loadTerminalIcons("/terminal-assets/SymbolsNerdFontMono-Regular.ttf"), false);
     assert.equal(load.mock.callCount(), 1);
+});
+
+test("icon font loading resolves only after the downloaded face is registered", async (t) => {
+    const face = Promise.withResolvers<FontFace>();
+    const originals = ["FontFace", "document"].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
+    t.after(() => {
+        for (const [key, descriptor] of originals) {
+            if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+            else Reflect.deleteProperty(globalThis, key);
+        }
+    });
+    const add = t.mock.fn();
+    Object.defineProperty(globalThis, "FontFace", { configurable: true, value: class { load = () => face.promise; } });
+    Object.defineProperty(globalThis, "document", { configurable: true, value: { fonts: { add } } });
+    const loading = loadTerminalIcons("/terminal-assets/SymbolsNerdFontMono-Regular.ttf");
+    assert.equal(add.mock.callCount(), 0);
+    const font = {} as FontFace;
+    face.resolve(font);
+    assert.equal(await loading, true);
+    assert.deepEqual(add.mock.calls[0].arguments, [font]);
 });
 
 test("guest output reports readiness once and clears the timeout", (t) => {
