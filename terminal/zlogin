@@ -13,5 +13,5 @@ if [[ -o interactive && -z $TMUX && $(tty) == /dev/hvc0 ]]; then
         split-window -h -l 35% -c "$PWD" \; \
         send-keys "clear; NVIM_NOTTYFAST=1 nvim -c 'autocmd VimEnter * ++once exe \"NvimTreeClose\" | setlocal wrap linebreak nonumber norelativenumber signcolumn=no' test.md" Enter \; \
         split-window -v -c "$PWD" \; \
-        set-hook -w window-resized 'if-shell -F "#{==:#{window_zoomed_flag},0}" "resize-pane -t :.0 -x 65%"'
+        source-file /usr/local/share/demo.tmux
 fi

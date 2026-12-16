@@ -149,7 +149,7 @@ emulator.add_listener("emulator-loaded", async () => {
         throw new Error(`Unexpected restored pane layout: ${JSON.stringify(reported)}`);
     }
 
-    await command(`tmux send-keys -t ${tutor.id} ":echo join([&filetype, winnr('$'), g:colors_name], '-')" Enter`, /tutor-1-gruvbox/);
+    await command(`tmux send-keys -t ${tutor.id} ":echo join([&filetype, winnr('$'), g:colors_name, &wrap, &linebreak, synIDattr(synIDtrans(hlID('SignColumn')), 'name')], '-')" Enter`, /tutor-1-gruvbox-1-1-Normal/);
     await command(`tmux send-keys -t ${guide.id} ":echo join([expand('%:t'), &wrap, &linebreak, &number, winnr('$'), g:colors_name], '-')" Enter`, /test\.md-1-1-0-1-gruvbox/);
     await command('test "$(id -un)" = visitor && test "$HOME" = /home/visitor && test -w "$HOME" && printf "guest-%s\\n" visitor', /guest-visitor/);
     await command('test -f test.md && test -z "$(git status --porcelain)" && printf "guide-%s\\n" clean', /guide-clean/);
@@ -175,8 +175,15 @@ emulator.add_listener("emulator-loaded", async () => {
     console.log("The shell stayed zoomed across a console resize.");
     await command("tmux resize-pane -Z");
 
+    terminal.resize(50, 40);
+    press("\x01r");
+    await settle();
+    const narrow = /narrow-z1:0:50:50,17,17;/;
+    await command(`:echo 'narrow-' . substitute(system("tmux display -p 'z#{window_zoomed_flag}:#{pane_index}:#{pane_width}:'; tmux list-panes -F '#{pane_width}' | paste -sd,"), '\\n', '', 'g') . ';'`, narrow);
+    console.log("At 50 columns the tutorial fills the window.");
+
     const widths = /(\d+),(\d+),(\d+);/;
-    for (const cols of [50, 160]) {
+    for (const cols of [100, 160]) {
         terminal.resize(cols, 40);
         press("\x01r");
         await settle();

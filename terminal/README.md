@@ -8,7 +8,9 @@ Stopping the terminal or leaving the page discards the guest's writes.
 All three tmux panes start in `~/dotfiles`. The wider left pane runs Neovim's
 original interactive tutorial, offline and without the demo's editor
 configuration (as `vimtutor` does in a shell). On the right, the dotfiles'
-Neovim shows `test.md` without its file tree above the focused zsh pane. Running `nvim` opens the dotfiles' editor beside the
+Neovim shows `test.md` without its file tree above the focused zsh pane. When
+the terminal is under 80 columns wide, as on a phone, the tutorial fills it;
+Ctrl+A z shows the other panes. Running `nvim` opens the dotfiles' editor beside the
 checkout's file tree. The tree's icons use Symbols Nerd Font Mono, cut down to
 the glyphs the guest's files use and served with the MIT license included in
 the Nerd Fonts release.

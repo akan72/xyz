@@ -60,8 +60,11 @@ if [ "$#" = 1 ] && [ "$1" = --demo ]; then
     # The pane sets its own colors, so skip the terminal queries, whose 100 ms
     # timeout the VM can miss while the shells start (E1568). A restored VM can
     # take seconds to redraw, past the default redrawtime that turns off syntax.
+    # The sign column takes the editor background instead of gruvbox's grey,
+    # and long lines wrap to fit a phone.
     NVIM_NOTTYFAST=1 XDG_CONFIG_HOME="$config_home" nvim --clean --cmd "set rtp^=$gruvbox" \
-        -c 'set background=dark termguicolors redrawtime=10000 | colorscheme gruvbox' -c Tutor -c 'silent! only'
+        -c 'set background=dark termguicolors redrawtime=10000 | colorscheme gruvbox | hi! link SignColumn Normal' \
+        -c Tutor -c 'silent! only | setlocal wrap linebreak'
     exit
 fi
 XDG_CONFIG_HOME="$config_home" nvim --clean +Tutor
