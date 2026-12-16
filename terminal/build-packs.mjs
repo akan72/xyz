@@ -181,6 +181,9 @@ emulator.add_listener("emulator-loaded", async () => {
     const narrow = /narrow-z1:0:50:50,17,17;/;
     await command(`:echo 'narrow-' . substitute(system("tmux display -p 'z#{window_zoomed_flag}:#{pane_index}:#{pane_width}:'; tmux list-panes -F '#{pane_width}' | paste -sd,"), '\\n', '', 'g') . ';'`, narrow);
     console.log("At 50 columns the tutorial fills the window.");
+    // Widening repaints the other panes without waiting for a key.
+    terminal.resize(100, 40);
+    await settle(/Try the dotfiles/);
 
     const widths = /(\d+),(\d+),(\d+);/;
     for (const cols of [100, 160]) {
