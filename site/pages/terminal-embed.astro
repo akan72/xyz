@@ -1,5 +1,5 @@
 ---
-import { terminalAssetVersion } from "../lib/terminal-asset-version.ts";
+import { terminalAssetVersion, terminalStatePartCount } from "../lib/terminal-asset-version.ts";
 import { versionedAsset, terminalAssets } from "../scripts/terminal-assets.ts";
 ---
 <!DOCTYPE html>
@@ -12,7 +12,7 @@ import { versionedAsset, terminalAssets } from "../scripts/terminal-assets.ts";
         <title>Dotfiles terminal</title>
     </head>
     <body>
-        <div class="terminal-figure" data-asset-version={terminalAssetVersion}>
+        <div class="terminal-figure" data-asset-version={terminalAssetVersion} data-state-parts={terminalStatePartCount}>
             <div class="status" role="status">Loading the terminal…</div>
             <div class="screen" hidden></div>
         </div>

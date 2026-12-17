@@ -27,8 +27,8 @@ emulator.add_listener("emulator-ready", () => {
 emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     output += decoder.decode(bytes, { stream: true });
     if (phase === "login") {
-        // Wait for the shell prompt before priming the console.
-        if (!output.includes("➜")) return;
+        // Wait for the tutorial, the guide and the shell's robbyrussell prompt.
+        if (!output.includes("Try the dotfiles") || !output.includes("Welcome to the Neovim Tutorial") || !output.includes("➜")) return;
         console.log(`Logged in after ${seconds()} s`);
         phase = "prime";
         output = "";
@@ -40,20 +40,9 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         const text = plain();
         const ready = text.indexOf("shell-ready");
         if (ready === -1 || !text.slice(ready + "shell-ready".length).includes("➜")) return;
-        phase = "guide";
-        output = "";
-        // Launch the guide from an initialized interactive shell so :wqa returns to it.
-        terminal.key(String.raw` until [[ $(tmux capture-pane -pt :.0) == *➜* ]]; do sleep 1; done; tmux send-keys -lt :.0 ' clear; nvim -c "autocmd VimEnter * ++once call win_execute(bufwinid(\"test.md\"), \"setlocal wrap linebreak nonumber norelativenumber signcolumn=no\")" -c "lua require([[vim.lsp.client]]); require([[mason-core.terminator]])" test.md' && tmux send-keys -t :.0 Enter && printf 'guide-%s\n' started` + "\r");
-        return;
-    }
-    if (phase === "guide") {
-        const text = plain();
-        const started = text.indexOf("guide-started");
-        if (started === -1 || !text.slice(started + "guide-started".length).includes("➜") ||
-            !text.includes("Try the dotfiles")) return;
         phase = "editors";
         output = "";
-        terminal.key(" (for slot in 1 2; do VIMTUTOR_PRELOAD=$slot vimtutor </dev/null >/dev/null 2>&1 & done; nvim --terminal-preload </dev/null >/dev/null 2>&1 &) && until [[ -d /tmp/vimtutor-preload-1/ready && -d /tmp/vimtutor-preload-2/ready && -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editors-%s\\n' ready\r");
+        terminal.key(" (VIMTUTOR_PRELOAD=1 vimtutor </dev/null >/dev/null 2>&1 & nvim --terminal-preload </dev/null >/dev/null 2>&1 &) && until [[ -d /tmp/vimtutor-preload-1/ready && -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editors-%s\\n' ready\r");
         return;
     }
     if (phase === "editors") {

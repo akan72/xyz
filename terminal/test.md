@@ -1,17 +1,14 @@
 # Try the dotfiles
 
-The file tree shows
-the dotfiles checkout.
-Both shells start here.
+The shell below starts
+in the dotfiles checkout.
 
 - `ls` lists the files.
 - `gl` shows Git history.
 - `nvim zshrc` opens the shell config.
-- Run `vimtutor` for Neovim's built-in tutorial.
 
-To switch panes:
-Ctrl+A then h/j/k/l
+Neovim's tutorial is on the left.
+To switch panes: Ctrl+A then h/j/k/l
 
-The VM is offline.
-Stop or leave to
-discard changes.
+The VM is offline. Stop or
+leave to discard changes.

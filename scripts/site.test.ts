@@ -189,14 +189,19 @@ test("the terminal mounts from its page script on /terminal and /projects, and t
     assert.equal(page.querySelector(".keyboard-hint"), null);
     assert.equal(page.querySelector("iframe"), null);
     assert.ok(page.querySelector(".terminal-figure")?.hasAttribute("data-autostart"));
-    // /projects shows the same terminal under dotfiles, started only by its button
+    assert.equal(page.querySelector(".terminal-figure")?.getAttribute("data-autostart"), "immediate");
     const projects = doc("projects.html").querySelector(".terminal-figure");
     assert.equal(projects?.querySelector("button")?.text, "Start the terminal");
-    assert.ok(!projects.hasAttribute("data-autostart"));
+    assert.equal(projects?.getAttribute("data-autostart"), "nearby");
     for (const file of htmlFiles.filter(file => file !== "terminal.html")) {
         assert.doesNotMatch(dist(file), /\/terminal-(?:embed|assets\/)/, file);
     }
     const embed = doc("terminal-embed.html");
+    const count = "terminal-assets/state/count.json";
+    const expected = existsSync(`dist/${count}`) ? dist(count).trim() : undefined;
+    for (const figure of [page.querySelector(".terminal-figure"), projects, embed.querySelector(".terminal-figure")]) {
+        assert.equal(figure?.getAttribute("data-state-parts"), expected);
+    }
     assert.equal(embed.querySelector("header"), null);
     assert.equal(embed.querySelectorAll("script").length, 1);
     assert.equal(embed.querySelector('meta[name="robots"]')?.getAttribute("content"), "noindex");

@@ -2,10 +2,16 @@ if [[ -o interactive && -z $TMUX && $(tty) == /dev/hvc0 ]]; then
     cd "$HOME/dotfiles" || return
     # Create the demo before sourcing the default session hook, and replace
     # after-new-window's fixed-size splits so Ctrl+A c fits browser widths.
+    # The tutorial and guide panes type their editors into their own shells,
+    # so quitting returns to a shell that is already loaded. clear drops the
+    # typed command, which the tty echoes before zsh is ready. The guide
+    # closes the file tree that the dotfiles open with every Neovim.
     tmux -f /dev/null new-session -s demo -c "$PWD" \; \
+        send-keys 'clear; vimtutor --demo' Enter \; \
         source-file "$HOME/.tmux.conf" \; \
-        set-hook -g after-new-window 'split-window -h -l 35% -c "#{pane_current_path}" ; split-window -v -d -c "#{pane_current_path}" ; select-pane -L' \; \
+        set-hook -g after-new-window 'split-window -h -l 35% -c "#{pane_current_path}" ; select-pane -L' \; \
         split-window -h -l 35% -c "$PWD" \; \
-        split-window -v -d -c "$PWD" \; \
-        set-hook -w window-resized 'if-shell -F "#{==:#{window_zoomed_flag},0}" "resize-pane -t :.0 -x 65%"'
+        send-keys "clear; NVIM_NOTTYFAST=1 nvim -c 'autocmd VimEnter * ++once exe \"NvimTreeClose\" | setlocal wrap linebreak nonumber norelativenumber signcolumn=no' -c 'lua require([[vim.lsp.client]]); require([[mason-core.terminator]])' test.md" Enter \; \
+        split-window -v -c "$PWD" \; \
+        source-file /usr/local/share/demo.tmux
 fi

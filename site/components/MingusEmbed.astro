@@ -1,16 +1,17 @@
 ---
-// The live mingus taste map on /projects, which opens in its 3D layout by
-// default, with a second tab for its SQL playground. ?embed shows only the
-// map (or only the editor) and posts input to this page, which
-// site/scripts/screensaver.js counts as activity. mingus is its own Worker,
-// routed only at alexkan.xyz/mingus in production (see its wrangler.toml). The absolute URL keeps PR
-// previews and `wrangler dev` from framing this site's own 404 page instead.
+// The live mingus taste map and SQL playground on /projects. On wide screens
+// both sit side by side; on narrower viewports they share one tabbed box so
+// neither iframe is squeezed. ?embed shows only the map (or only the editor)
+// and posts input to this page, which site/scripts/screensaver.js counts as
+// activity. mingus is its own Worker, routed only at alexkan.xyz/mingus in
+// production (see its wrangler.toml). The absolute URL keeps PR previews and
+// `wrangler dev` from framing this site's own 404 page instead.
 //
-// The map starts when its stage nears the viewport. The SQL view loads DuckDB-Wasm and the tables
-// (about 14 MB on a first visit), so site/scripts/mingus-tabs.js adds it,
-// still hidden, when the tab is hovered or focused, and never on page load.
-// It points at sql, not sql.html, which Cloudflare redirects to sql.
-// Both panels share one box, so switching tabs never resizes the figure.
+// Frames start only when the stage nears the viewport (via
+// site/scripts/mingus-tabs.js): both frames in side-by-side mode, or the map
+// alone in tabbed mode where the SQL frame (~14 MB for DuckDB-Wasm and the
+// tables) waits until its tab is hovered, focused or selected. It points at
+// sql, not sql.html, which Cloudflare redirects to sql.
 const MINGUS = "https://alexkan.xyz/mingus/";
 ---
 <figure class="mingus-embed">
@@ -34,7 +35,8 @@ const MINGUS = "https://alexkan.xyz/mingus/";
 </figure>
 
 <style>
-    .mingus-embed { margin: 1em 0; }
+    /* Same 536px width as the istheldown figures (2 x 260px + 16px gap) */
+    .mingus-embed { width: 536px; max-width: 100%; margin: 1em 0; }
     .tabs { display: flex; gap: 18px; margin-bottom: 6px; font-size: 0.9em; }
     .tabs button {
         font: inherit; color: var(--muted, #666); background: none; border: 0; padding: 2px 0;
@@ -59,4 +61,13 @@ const MINGUS = "https://alexkan.xyz/mingus/";
     figcaption a { color: inherit; }
     /* Taller on phones, where both views need more height than width */
     @media (max-width: 600px) { .stage { aspect-ratio: 3 / 4; } }
+    /* Side by side once each pane has enough width for the SQL editor and results.
+       Give the SQL pane the wider share so it clears its 480px Format SQL breakpoint
+       at the 960px desktop width while keeping both panels the same height. */
+    @media (min-width: 860px) {
+        .tabs { display: none; }
+        .stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 16px; aspect-ratio: 16 / 9; }
+        .panel { grid-area: auto; }
+        .panel[hidden] { visibility: visible; }
+    }
 </style>
