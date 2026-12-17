@@ -12,7 +12,6 @@ const launcher = stripTypeScriptTypes(readFileSync(new URL("../site/scripts/term
 function mount(mode = "nearby", saveData = false, reduced = false, wasm = true) {
     const handlers = new Map<string, (event: unknown) => void>();
     const button = { textContent: "Start the terminal", addEventListener: handlers.set.bind(handlers), focus() {} };
-    const hint = { hidden: true };
     const body = {};
     const frames: string[] = [];
     const sent: unknown[] = [];
@@ -28,7 +27,7 @@ function mount(mode = "nearby", saveData = false, reduced = false, wasm = true) 
         contentWindow: { postMessage(message: unknown) { sent.push(message); } },
     };
     const caption = { before() { frames.push(frame.src); } };
-    const elements: Record<string, object> = { button, ".keyboard-hint": hint, figcaption: caption };
+    const elements: Record<string, object> = { button, figcaption: caption };
     const figure = {
         dataset: { autostart: mode, stateParts: "14", assetVersion: "test" },
         isConnected: true,

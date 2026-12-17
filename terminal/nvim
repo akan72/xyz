@@ -1,6 +1,7 @@
 #!/bin/sh
 real=/usr/bin/nvim
 root=/tmp/terminal-nvim
+export NVIM_NOTTYFAST=1
 
 if [ "$#" = 1 ] && [ "$1" = --terminal-preload ]; then
     # shellcheck source=slots.sh
@@ -48,7 +49,7 @@ if [ -t 0 ] && [ -t 1 ] && [ -t 2 ] && [ "$PWD" = "$HOME/dotfiles" ] &&
                 printf %s "${1:-}" > "$slot/file" || exit 1
                 kill -CONT "$pid" || exit 1
                 exec 3<&0
-                NVIM_NOTTYFAST=1 "$real" --server "$socket" --remote-ui <&3 3<&- &
+                "$real" --server "$socket" --remote-ui <&3 3<&- &
                 client=$!
                 wait "$client"
                 status=$?
