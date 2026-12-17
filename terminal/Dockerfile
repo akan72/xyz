@@ -14,7 +14,7 @@
 # musl, with lualine and bufferline both loaded; Alpine 3.21 to edge, upstream
 # and OpenResty LuaJIT alike), while Debian's runs them. Debian no longer
 # builds 32-bit kernels, so the kernel comes from Alpine.
-ARG DOTFILES_SHA=48823e03827b03e984c59ba0ce5505796fa480ae
+ARG DOTFILES_SHA=8f2cb677ec1199a3e39a64fda1f649ff468e6de3
 
 # Alpine's small "virt" kernel, with an initramfs that mounts the root
 # filesystem v86 serves over 9p
