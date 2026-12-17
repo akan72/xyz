@@ -2,37 +2,52 @@ import { loadState, terminalEmbedSrc } from "./terminal-assets.ts";
 
 type Terminal = {
     figure: HTMLElement;
-    start(): void;
+    start(focus?: boolean): void;
     stop(): void;
     frame(): HTMLIFrameElement | undefined;
     sendState(current: HTMLIFrameElement): Promise<void>;
+    focusWhenReady(): boolean;
 };
 const terminals = new Set<Terminal>();
 let resume: Terminal[] = [];
+
+function allowsAutostart() {
+    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+    return typeof WebAssembly !== "undefined" && !connection?.saveData && !window.matchMedia("(prefers-reduced-data: reduce)").matches;
+}
 
 function mount(figure: HTMLElement): Terminal {
     const button = figure.querySelector("button")!;
     const hint = figure.querySelector<HTMLElement>(".keyboard-hint")!;
     const version = figure.dataset.assetVersion ?? "";
+    const partCount = Number(figure.dataset.stateParts);
     let frame: HTMLIFrameElement | undefined;
     let download: AbortController | undefined;
     let state: Promise<ArrayBuffer | null> | undefined;
+    let observer: IntersectionObserver | undefined;
+    let focusWhenReady = false;
     const terminal: Terminal = {
         figure,
         frame: () => frame,
-        start() {
+        focusWhenReady: () => focusWhenReady,
+        start(focus = false) {
             if (frame) return;
+            observer?.disconnect();
+            observer = undefined;
+            focusWhenReady = focus;
             const current = frame = document.createElement("iframe");
-            const controller = download = new AbortController();
             // Fetch public state under the page's origin so it can use the browser
             // cache across new opaque-origin frames. The frame does not choose what to fetch.
-            state = loadState(version, controller.signal).catch(() => null);
+            if (typeof WebAssembly !== "undefined") {
+                const controller = download = new AbortController();
+                state = loadState(version, controller.signal, partCount).catch(() => null);
+            }
             current.title = "Dotfiles terminal";
             current.setAttribute("sandbox", "allow-scripts");
             current.referrerPolicy = "no-referrer";
             current.src = terminalEmbedSrc;
             figure.querySelector("figcaption")!.before(current);
-            current.focus();
+            if (focus) current.focus();
             hint.hidden = false;
             button.textContent = "Stop the terminal";
         },
@@ -48,6 +63,8 @@ function mount(figure: HTMLElement): Terminal {
             );
         },
         stop() {
+            observer?.disconnect();
+            observer = undefined;
             download?.abort();
             download = undefined;
             state = undefined;
@@ -59,8 +76,18 @@ function mount(figure: HTMLElement): Terminal {
     };
     button.addEventListener("click", () => {
         if (frame) terminal.stop();
-        else terminal.start();
+        else terminal.start(true);
     });
+    if (allowsAutostart()) {
+        if (figure.dataset.autostart === "immediate") terminal.start(true);
+        else if (figure.dataset.autostart === "nearby" && typeof IntersectionObserver !== "undefined") {
+            observer = new IntersectionObserver((entries) => {
+                if (observer && figure.isConnected && !figure.closest("[data-outgoing-page]") && allowsAutostart() &&
+                    entries.some((entry) => entry.isIntersecting)) terminal.start();
+            }, { rootMargin: `${window.innerHeight}px 0px` });
+            observer.observe(figure);
+        }
+    }
     return terminal;
 }
 
@@ -77,7 +104,6 @@ function mountAll() {
         figure.dataset.mounted = "";
         const terminal = mount(figure);
         terminals.add(terminal);
-        if (figure.hasAttribute("data-autostart")) terminal.start();
     }
 }
 
@@ -94,8 +120,8 @@ window.addEventListener("message", (event) => {
         if (event.data === "terminal:release-focus") {
             button.focus();
         } else if (event.data === "terminal:ready" &&
-            (!document.activeElement || document.activeElement === document.body ||
-                document.activeElement === button || document.activeElement === frame)) {
+            (document.activeElement === frame || (terminal.focusWhenReady() &&
+                (!document.activeElement || document.activeElement === document.body || document.activeElement === button)))) {
             frame.focus();
             frame.contentWindow?.postMessage("terminal:focus", "*");
         }

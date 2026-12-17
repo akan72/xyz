@@ -20,8 +20,10 @@ export async function loadTerminalIcons(url: string) {
         });
         const font = await symbols.load();
         document.fonts.add(font);
+        return true;
     } catch {
         // The terminal can render with the system monospace font.
+        return false;
     }
 }
 

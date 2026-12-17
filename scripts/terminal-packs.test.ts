@@ -26,6 +26,21 @@ test("snapshot fetches use one version, omit credentials and preserve slice orde
     assert.deepEqual(fetched, ["part-000", "count.json", "part-001", "part-002"]);
 });
 
+test("a standalone frame starts every part without requesting count.json when HTML supplies the count", async (t) => {
+    const first = Promise.withResolvers<Response>();
+    const fetch = t.mock.method(globalThis, "fetch", (url: string) => {
+        if (url.endsWith("part-000?v=current")) return first.promise;
+        assert.ok(url.endsWith("part-001?v=current"));
+        return Promise.resolve(new Response("end"));
+    });
+    const frame = {} as Window;
+    Object.assign(frame, { parent: frame });
+    const state = loadStartupState(frame, "current", 2);
+    assert.equal(fetch.mock.callCount(), 2);
+    first.resolve(new Response("start"));
+    assert.equal(new TextDecoder().decode(await state), "startend");
+});
+
 test("missing parent snapshot falls back once and ignores a late message", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const origin = "https://example.com";

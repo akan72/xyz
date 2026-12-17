@@ -77,4 +77,10 @@ const jobs: Job[] = [
     .meta { margin: 0.15em 0 0; color: var(--muted, #666); font-size: 0.9em; }
     ul { margin-top: 0.6em; padding-left: 1.2em; }
     li { margin-bottom: 0.4em; max-width: var(--prose-width); line-height: 1.45; }
+    /* Bullets on the page edge, like /projects */
+    @media (min-width: 1024px) {
+        ul { list-style: none; }
+        li { position: relative; }
+        li::before { content: "•"; position: absolute; left: -1.2em; }
+    }
 </style>

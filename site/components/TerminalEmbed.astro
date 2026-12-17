@@ -2,13 +2,13 @@
 // The dotfiles terminal: a Start button that opens /terminal-embed, a
 // sandboxed frame that boots the offline VM. site/scripts/terminal-launcher.ts
 // runs it (from the page head, so it also mounts after page-navigation.js
-// swaps pages). /terminal starts it on load; /projects waits for the button.
-import { terminalAssetVersion } from "../lib/terminal-asset-version.ts";
+// swaps pages). /terminal starts it on load; /projects starts it near the viewport.
+import { terminalAssetVersion, terminalStatePartCount } from "../lib/terminal-asset-version.ts";
 
-interface Props { autostart?: boolean }
-const { autostart = false } = Astro.props;
+interface Props { autostart: "immediate" | "nearby" }
+const { autostart } = Astro.props;
 ---
-<figure class="terminal-figure" data-asset-version={terminalAssetVersion} data-autostart={autostart ? "" : undefined}>
+<figure class="terminal-figure" data-asset-version={terminalAssetVersion} data-state-parts={terminalStatePartCount} data-autostart={autostart}>
     <div class="bar">
         <button type="button" class="start">Start the terminal</button>
     </div>

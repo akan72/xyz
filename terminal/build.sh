@@ -52,6 +52,7 @@ curl -fsSL "https://github.com/ryanoasis/nerd-fonts/releases/download/$NERD_FONT
 echo "$NERD_FONTS_SHA256  $WORK/symbols.zip" | sha256sum -c -
 unzip -q "$WORK/symbols.zip" SymbolsNerdFontMono-Regular.ttf -d "$WORK/assets"
 unzip -p "$WORK/symbols.zip" LICENSE > "$WORK/assets/nerd-fonts-license.txt"
+python3 subset-icons.py "$WORK/rootfs.tar" "$WORK/assets/SymbolsNerdFontMono-Regular.ttf"
 
 node build-state.mjs "$WORK/assets"
 node build-packs.mjs "$WORK/assets"
