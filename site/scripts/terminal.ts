@@ -29,13 +29,14 @@ if (figure && !hasWebAssembly()) {
         status.textContent = "Loading the emulator and VM snapshot…";
         const files = terminalAssets;
         const version = figure!.dataset.assetVersion ?? "";
+        const partCount = Number(figure!.dataset.stateParts);
         const loadPack = createPackLoader(files + "packs/", version);
         const [{ V86 }, { ghostty, Terminal, FitAddon }, state, packIndex, wasm, bios, vgaBios] = await Promise.all([
             import("v86"),
             import("ghostty-web").then(async ({ Ghostty, Terminal, FitAddon }) => ({
                 ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
             })),
-            loadStartupState(window, version),
+            loadStartupState(window, version, partCount),
             fetchAsset(versionedAsset(files + "packs/index.json", version)).then(async (response) => {
                 const index: PackIndex = await response.json();
                 prefetchPack(loadPack, index, "startup-0.bin");
@@ -45,15 +46,19 @@ if (figure && !hasWebAssembly()) {
                 .catch((error) => { throw assetError(files + "v86.wasm", error); }),
             fetchBuffer(files + "seabios.bin"),
             fetchBuffer(files + "vgabios.bin"),
-            loadTerminalIcons(files + "SymbolsNerdFontMono-Regular.ttf"),
         ]);
         const colors = { background: "#282828", foreground: "#ebdbb2" };
 
         screen.hidden = false;
-        const term = new Terminal({
+        class EmbeddedTerminal extends Terminal {
+            override focus(requestedByParent = false) {
+                if (requestedByParent || document.hasFocus()) super.focus();
+            }
+        }
+        const term = new EmbeddedTerminal({
             ghostty,
             fontSize: 13,
-            fontFamily: '"Symbols Nerd Font Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+            fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
             cursorBlink: true,
             // gruvbox dark, the colorscheme in the dotfiles
             theme: {
@@ -85,10 +90,9 @@ if (figure && !hasWebAssembly()) {
         });
         window.addEventListener("focus", () => term.focus());
         window.addEventListener("message", (event) => {
-            if (event.source === window.parent && event.data === "terminal:focus") term.focus();
+            if (event.source === window.parent && event.data === "terminal:focus") term.focus(true);
         });
         fit.fit();
-        term.focus();
 
         const emulator = new V86({
             ...vmOptions(files),
@@ -202,7 +206,11 @@ if (figure && !hasWebAssembly()) {
             size = [term.cols, term.rows];
             send("\x01r");
             fit.observeResize();
-            term.focus();
+        });
+        void loadTerminalIcons(files + "SymbolsNerdFontMono-Regular.ttf").then((loaded) => {
+            if (!loaded) return;
+            term.options.fontFamily = '"Symbols Nerd Font Mono", ' + term.options.fontFamily;
+            fit.fit();
         });
     }
 }

@@ -44,16 +44,16 @@ export function versionedAsset(url: string, version: string) {
     return version ? url + "?v=" + version : url;
 }
 
-export async function loadState(version: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+export async function loadState(version: string, signal?: AbortSignal, partCount?: number): Promise<ArrayBuffer> {
     const files = terminalAssets + "state/";
     const options: RequestInit = { credentials: "omit", signal };
     const part = (index: number) =>
         fetchBuffer(versionedAsset(files + `part-${String(index).padStart(3, "0")}`, version), options);
     const initial = part(0);
-    const remaining = fetchAsset(versionedAsset(files + "count.json", version), options).then(async (response) => {
-        const count: number = await response.json();
-        return Promise.all(Array.from({ length: count - 1 }, (_, index) => part(index + 1)));
-    });
+    const restOf = (count: number) => Promise.all(Array.from({ length: count - 1 }, (_, index) => part(index + 1)));
+    const remaining = partCount && Number.isSafeInteger(partCount) && partCount > 0
+        ? restOf(partCount)
+        : fetchAsset(versionedAsset(files + "count.json", version), options).then(async (response) => restOf(await response.json()));
     const [first, rest] = await Promise.all([initial, remaining]);
     if (!rest.length) return first;
     const state = new Uint8Array(rest.reduce((size, buffer) => size + buffer.byteLength, first.byteLength));
@@ -66,8 +66,8 @@ export async function loadState(version: string, signal?: AbortSignal): Promise<
     return state.buffer;
 }
 
-export async function loadStartupState(frame: Window, version: string): Promise<ArrayBuffer> {
-    if (frame.parent === frame || frame.location.search !== parentStartup) return loadState(version);
+export async function loadStartupState(frame: Window, version: string, partCount?: number): Promise<ArrayBuffer> {
+    if (frame.parent === frame || frame.location.search !== parentStartup) return loadState(version, undefined, partCount);
     const buffer = await new Promise<ArrayBuffer | null>((resolve) => {
         const finish = (buffer: ArrayBuffer | null) => {
             clearTimeout(timeout);
@@ -85,7 +85,7 @@ export async function loadStartupState(frame: Window, version: string): Promise<
         frame.addEventListener("message", receive);
         frame.parent.postMessage({ type: "terminal:state-request" }, "*");
     });
-    return buffer ?? loadState(version);
+    return buffer ?? loadState(version, undefined, partCount);
 }
 
 export function createPackLoader(url: string, version: string) {
