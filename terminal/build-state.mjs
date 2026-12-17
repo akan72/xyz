@@ -27,8 +27,8 @@ emulator.add_listener("emulator-ready", () => {
 emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     output += decoder.decode(bytes, { stream: true });
     if (phase === "login") {
-        // Wait for the welcome buffer and the right pane's robbyrussell prompt.
-        if (!output.includes("Try the dotfiles") || !output.includes("➜")) return;
+        // Wait for the tutorial, the guide and the shell's robbyrussell prompt.
+        if (!output.includes("Try the dotfiles") || !output.includes("Welcome to the Neovim Tutorial") || !output.includes("➜")) return;
         console.log(`Logged in after ${seconds()} s`);
         phase = "prime";
         output = "";
@@ -42,7 +42,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         if (ready === -1 || !text.slice(ready + "shell-ready".length).includes("➜")) return;
         phase = "editors";
         output = "";
-        terminal.key(" (for slot in 1 2; do VIMTUTOR_PRELOAD=$slot vimtutor </dev/null >/dev/null 2>&1 & done; nvim --terminal-preload </dev/null >/dev/null 2>&1 &) && until [[ -d /tmp/vimtutor-preload-1/ready && -d /tmp/vimtutor-preload-2/ready && -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editors-%s\\n' ready\r");
+        terminal.key(" (VIMTUTOR_PRELOAD=1 vimtutor </dev/null >/dev/null 2>&1 & nvim --terminal-preload </dev/null >/dev/null 2>&1 &) && until [[ -d /tmp/vimtutor-preload-1/ready && -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editors-%s\\n' ready\r");
         return;
     }
     if (phase === "editors") {

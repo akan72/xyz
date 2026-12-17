@@ -26,9 +26,7 @@ const PACKS = [
             terminal.resize(160, 40);
             press("\x01r");
             await settle(/Try the dotfiles/);
-            if (!screen().includes("\uf48a test.md") || !screen().includes("\uebc8 tmux.conf")) {
-                throw new Error("The restored Neovim file tree is missing the guide or dotfiles icons");
-            }
+            if (!screen().includes("Welcome to the Neovim Tutorial")) throw new Error("The restored demo is missing the tutorial pane");
             await command("printf 'shell-%s\\n' ready", /shell-ready/);
         },
     },
@@ -36,7 +34,9 @@ const PACKS = [
     {
         name: "nvim", run: async () => {
             await assertParked("/tmp/terminal-nvim/1", "editor");
-            await nvim("README.md", "README.md", /For my development setup/);
+            await nvim("README.md", "README.md", /For my development setup/, () => {
+                if (!screen().includes("\uebc8 tmux.conf")) throw new Error("The Neovim file tree is missing the dotfiles icons");
+            });
             await command("until [[ -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'refill-%s\\n' ready", /refill-ready/);
             await nvim("nvim/lua/config/remaps.lua", "remaps.lua", /Map <leader> to space/);
         },
@@ -44,14 +44,15 @@ const PACKS = [
     { name: "git", run: () => command("gl", /Public demo dotfiles/) },
     {
         name: "tutor", run: async () => {
-            await assertParked("/tmp/vimtutor-preload-1 /tmp/vimtutor-preload-2", "tutor");
+            await assertParked("/tmp/vimtutor-preload-1", "tutor");
             await command("vimtutor", /Welcome to the Neovim Tutorial/);
             press(":exe 'edit' stdpath('config')..'/init.lua' | lua assert(vim.fn.getcwd() == vim.env.HOME .. '/dotfiles'); assert(vim.env.XDG_CONFIG_HOME == '/tmp/vimtutor-preload-1'); assert(vim.fn.expand('%:p') == vim.env.XDG_CONFIG_HOME .. '/nvim/init.lua'); vim.fn.mkdir(vim.fn.stdpath('config'), 'p'); vim.fn.writefile({'first lesson'}, vim.fn.expand('%:p')); print('tutor-config-' .. 'isolated')\r");
             await settle(/tutor-config-isolated/);
             press(":q!\r");
             await settle(PROMPT);
+            // Depending on whether the slot has refilled, a cold or parked Neovim.
             await command("vimtutor", /Welcome to the Neovim Tutorial/);
-            press(":lua assert(vim.env.XDG_CONFIG_HOME:match('^/tmp/vimtutor%-preload%-%d$')); assert(vim.fn.filereadable(vim.fn.stdpath('config') .. '/init.lua') == 0); print('tutor-config-' .. 'fresh')\r");
+            press(":lua assert(vim.env.XDG_CONFIG_HOME:match('^/tmp/tmp%.') or vim.env.XDG_CONFIG_HOME == '/tmp/vimtutor-preload-1'); assert(vim.fn.filereadable(vim.fn.stdpath('config') .. '/init.lua') == 0); print('tutor-config-' .. 'fresh')\r");
             await settle(/tutor-config-fresh/);
             press(":q!\r");
             await settle(PROMPT);
@@ -95,8 +96,9 @@ const settle = async (until) => {
 // robbyrussell's prompt, back at the shell
 const PROMPT = /➜/;
 const command = async (line, until = PROMPT) => { press(line + "\r"); await settle(until); };
-const nvim = async (file, name, content) => {
+const nvim = async (file, name, content, check = () => {}) => {
     await command(`nvim ${file}`, content);
+    check();
     const injection = name.endsWith(".md")
         ? "local fence = string.rep(string.char(96), 3); local buf = vim.api.nvim_create_buf(false, true); vim.api.nvim_buf_set_lines(buf, 0, -1, false, {fence .. 'lua', 'local x = 1', fence}); local parser = vim.treesitter.get_parser(buf, 'markdown'); assert(parser:parse(true) and parser:children().lua); vim.api.nvim_buf_delete(buf, {}); "
         : "";
@@ -136,17 +138,19 @@ emulator.add_listener("emulator-loaded", async () => {
     const reported = Buffer.from(screen().match(geometry)[1], "base64").toString();
     const panes = Array.from(reported.matchAll(/^(%\d+):(\d+):(\d+):(\d+):(\d+):([01]):([^:\n]*):([^\n]*)$/gm),
         ([, id, y, x, rows, cols, active, command, cwd]) => ({ id, y: +y, x: +x, rows: +rows, cols: +cols, active: active === "1", command, cwd }));
-    const guide = panes.find(pane => !pane.x && !pane.y && !pane.active && pane.command === "nvim");
-    const upper = panes.find(pane => pane.x && !pane.y && pane.active);
-    const lower = panes.find(pane => pane.x && pane.y && !pane.active && pane.command === "zsh");
-    if (panes.length !== 3 || !guide || !upper || !lower || upper.x !== guide.cols + 1 ||
-        upper.x !== lower.x || upper.cols !== lower.cols || guide.cols <= upper.cols ||
-        lower.y !== upper.rows + 1 || guide.rows !== upper.rows + lower.rows + 1 ||
-        Math.abs(upper.rows - lower.rows) > 1 || panes.some(pane => pane.cwd !== "/home/visitor/dotfiles")) {
+    // Each editor runs under its pane's shell, which tmux reports as the
+    // command; the checks below ask those Neovims for their windows.
+    const tutor = panes.find(pane => !pane.x && !pane.y && !pane.active);
+    const guide = panes.find(pane => pane.x && !pane.y && !pane.active);
+    const shell = panes.find(pane => pane.x && pane.y && pane.active);
+    if (panes.length !== 3 || !tutor || !guide || !shell || guide.x !== tutor.cols + 1 || shell.x !== guide.x ||
+        tutor.cols <= guide.cols || shell.cols !== guide.cols || shell.y !== guide.rows + 1 ||
+        tutor.rows !== guide.rows + shell.rows + 1 || panes.some(pane => pane.cwd !== "/home/visitor/dotfiles")) {
         throw new Error(`Unexpected restored pane layout: ${JSON.stringify(reported)}`);
     }
 
-    await command(`tmux send-keys -t ${guide.id} ":echo join([expand('%:t'), &l:wrap, &l:linebreak], ':')" Enter`, /test\.md:1:1/);
+    await command(`tmux send-keys -t ${tutor.id} ":echo join([&filetype, winnr('$'), g:colors_name, &wrap, &linebreak, synIDattr(synIDtrans(hlID('SignColumn')), 'name')], '-')" Enter`, /tutor-1-gruvbox-1-1-Normal/);
+    await command(`tmux send-keys -t ${guide.id} ":echo join([expand('%:t'), &wrap, &linebreak, &number, winnr('$'), g:colors_name], '-')" Enter`, /test\.md-1-1-0-1-gruvbox/);
     await command('test "$(id -un)" = visitor && test "$HOME" = /home/visitor && test -w "$HOME" && printf "guest-%s\\n" visitor', /guest-visitor/);
     await command('test -f test.md && test -z "$(git status --porcelain)" && printf "guide-%s\\n" clean', /guide-clean/);
     await command('test "$LANG" = C.UTF-8 && test "$(git config user.email)" = demo@example.invalid && test "$(git config core.pager)" = cat && printf "guest-%s\\n" ok', /guest-ok/);
@@ -158,7 +162,7 @@ emulator.add_listener("emulator-loaded", async () => {
     await command("test -d /tmp/terminal-nvim/1/ready && printf 'slot-%s\\n' preserved", /slot-preserved/);
     console.log("Neovim honored the shell override without claiming the resident slot.");
     await command("test \"$(tmux show-options -gv status-interval)\" = 2 && [[ $(tmux show-options -gv status-right) == *powerline.sh* ]] && printf 'status-%s\\n' restored", /status-restored/);
-    console.log("Demo restored in ~/dotfiles with a wrapping Neovim guide beside the icon-bearing file tree in the wider left pane. The two shells on the right are equal-height, with the upper shell focused. Git is clean; the guest has only loopback; Neovim loaded gruvbox.");
+    console.log("Demo restored in ~/dotfiles with Neovim's tutorial in the wider left pane, the wrapping guide without a file tree at the top right, and the focused shell below it. Git is clean; the guest has only loopback; Neovim loaded gruvbox.");
 
     await command("tmux resize-pane -Z");
     terminal.resize(100, 40);
@@ -167,21 +171,31 @@ emulator.add_listener("emulator-loaded", async () => {
     const zoom = /zoom-[01]:%\d+:\d+/;
     await command("tmux display-message -p 'zoom-#{window_zoomed_flag}:#{pane_id}:#{pane_width}'", zoom);
     const zoomed = screen().match(zoom)[0];
-    if (zoomed !== `zoom-1:${upper.id}:100`) throw new Error(`Resize did not preserve the zoomed shell: ${zoomed}`);
-    console.log("The upper shell stayed zoomed across a console resize.");
+    if (zoomed !== `zoom-1:${shell.id}:100`) throw new Error(`Resize did not preserve the zoomed shell: ${zoomed}`);
+    console.log("The shell stayed zoomed across a console resize.");
     await command("tmux resize-pane -Z");
 
+    terminal.resize(50, 40);
+    press("\x01r");
+    await settle();
+    const narrow = /narrow-z1:0:50:50,17,17;/;
+    await command(`:echo 'narrow-' . substitute(system("tmux display -p 'z#{window_zoomed_flag}:#{pane_index}:#{pane_width}:'; tmux list-panes -F '#{pane_width}' | paste -sd,"), '\\n', '', 'g') . ';'`, narrow);
+    console.log("At 50 columns the tutorial fills the window.");
+    // Widening repaints the other panes without waiting for a key.
+    terminal.resize(100, 40);
+    await settle(/Try the dotfiles/);
+
     const widths = /(\d+),(\d+),(\d+);/;
-    for (const cols of [50, 160]) {
+    for (const cols of [100, 160]) {
         terminal.resize(cols, 40);
         press("\x01r");
         await settle();
         await command(`printf '%s;\\n' "$(tmux list-panes -F '#{pane_width}' | paste -sd,)"`, widths);
-        const [left, upperRight, lowerRight] = screen().match(widths).slice(1).map(Number);
-        if (left !== Math.floor(cols * 0.65) || upperRight !== lowerRight || left + upperRight + 1 !== cols) {
-            throw new Error(`Unexpected pane widths at ${cols} columns: ${left}, ${upperRight}, ${lowerRight}`);
+        const [left, top, right] = screen().match(widths).slice(1).map(Number);
+        if (left !== Math.floor(cols * 0.65) || top !== right || left + right + 1 !== cols) {
+            throw new Error(`Unexpected pane widths at ${cols} columns: ${left}, ${top}, ${right}`);
         }
-        console.log(`At ${cols} columns: guide ${left}, shells ${upperRight} each.`);
+        console.log(`At ${cols} columns: tutorial ${left}, guide and shell ${right}.`);
     }
     console.log("Vimtutor opened the built-in tutorial with a fresh, isolated config on both launches.");
     await command("tutor_slot=/tmp/vimtutor-preload-1; until [[ -d \"$tutor_slot/ready\" ]]; do sleep 1; done; printf 'slot-%s\\n' ready", /slot-ready/);
@@ -191,13 +205,11 @@ emulator.add_listener("emulator-loaded", async () => {
     await command("vimtutor", /Welcome to the Neovim Tutorial/);
     await command(":lua assert(vim.env.XDG_CONFIG_HOME == '/tmp/vimtutor-preload-1'); vim.cmd('qa!')");
     console.log("Closing a Tutor pane stopped its headless editor and the replenished slot opened the tutorial again.");
-
     await command("pane=$(tmux split-window -dP -F '#{pane_id}' -c \"$PWD\" 'exec nvim'); until tmux capture-pane -pt \"$pane\" | grep -q 'NORMAL'; do sleep 1; done; printf 'editor-pane-%s\\n' attached", /editor-pane-attached/);
     await command("pid=$(pgrep -f '^/usr/bin/nvim --headless --listen /tmp/terminal-nvim/1/session\\.'); test -n \"$pid\" && test -d /tmp/terminal-nvim/1/claimed && tmux kill-pane -t \"$pane\" && printf 'editor-pane-%s\\n' closed", /editor-pane-closed/);
     await command("until ! kill -0 \"$pid\" 2>/dev/null && [[ -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editor-slot-%s\\n' replenished", /editor-slot-replenished/);
     await nvim("test.md", "test.md", /Try the dotfiles/);
-    await command("other_tutor_slot=/tmp/vimtutor-preload-2; until [[ -d \"$tutor_slot/ready\" && -d \"$other_tutor_slot/ready\" ]]; do sleep 1; done; printf 'tutor-slots-%s\\n' ready", /tutor-slots-ready/);
-    console.log("Closing a resident Neovim pane stopped its headless editor; the replenished slot opened test.md and both Tutor slots remained usable.");
+    console.log("Closing a resident Neovim pane stopped its headless editor and the replenished slot opened test.md.");
     emulator.stop();
 
     mkdirSync(dir + "packs");
