@@ -96,9 +96,10 @@ const settle = async (until) => {
 // robbyrussell's prompt, back at the shell
 const PROMPT = /➜/;
 const command = async (line, until = PROMPT) => { press(line + "\r"); await settle(until); };
-const verifyEditorQuit = async (pane, label, content) => {
+const verifyEditorQuit = async (pane, label) => {
     // Zoom so the other panes' prompts cannot satisfy the timing check.
-    await command(`tmux resize-pane -Z -t ${pane.id}`, content);
+    press(`tmux resize-pane -Z -t ${pane.id} \\; send-keys -t ${pane.id} Escape ":echo 'quit-' . 'ready'" Enter\r`);
+    await settle(/quit-ready/);
     const quitStarted = performance.now();
     press("\x1b:wqa\r");
     const promptTimeout = 5000;
@@ -107,7 +108,7 @@ const verifyEditorQuit = async (pane, label, content) => {
     if (promptMs >= promptTimeout) {
         throw new Error(`No ${label} shell prompt within ${promptTimeout} ms of :wqa. Recent console output: ${JSON.stringify(screen().slice(-500))}`);
     }
-    await command(`test -n "$ZSH_VERSION" && test "$PWD" = "$HOME/dotfiles" && test "$TMUX_PANE" = ${pane.id} && printf 'editor-quit-%s\\n' ${label}`, new RegExp(`editor-quit-${label}`));
+    await command(`test -n "$ZSH_VERSION" && test "$PWD" = "$HOME/dotfiles" && test "$TMUX_PANE" = ${pane.id} && printf 'editor-%s\\n' quit`, /editor-quit/);
     console.log(`Saving and quitting ${label} with :wqa restored the prompt in ${promptMs} ms (limit ${promptTimeout} ms) and left a working shell in the same tmux pane.`);
     await command("tmux resize-pane -Z");
 };
@@ -212,6 +213,9 @@ emulator.add_listener("emulator-loaded", async () => {
         }
         console.log(`At ${cols} columns: tutorial ${left}, guide and shell ${right}.`);
     }
+    await verifyEditorQuit(guide, "test.md");
+    await verifyEditorQuit(tutor, "the tutorial");
+    await command(`tmux select-pane -t ${shell.id}`);
     console.log("Vimtutor opened the built-in tutorial with a fresh, isolated config on both launches.");
     await command("tutor_slot=/tmp/vimtutor-preload-1; until [[ -d \"$tutor_slot/ready\" ]]; do sleep 1; done; printf 'slot-%s\\n' ready", /slot-ready/);
     await command("pane=$(tmux split-window -dP -F '#{pane_id}' -c \"$PWD\" 'exec vimtutor'); until tmux capture-pane -pt \"$pane\" | grep -q 'Welcome to the Neovim Tutorial'; do sleep 1; done; printf 'tutor-pane-%s\\n' attached", /tutor-pane-attached/);
@@ -225,8 +229,6 @@ emulator.add_listener("emulator-loaded", async () => {
     await command("until ! kill -0 \"$pid\" 2>/dev/null && [[ -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editor-slot-%s\\n' replenished", /editor-slot-replenished/);
     await nvim("test.md", "test.md", /Try the dotfiles/);
     console.log("Closing a resident Neovim pane stopped its headless editor and the replenished slot opened test.md.");
-    await verifyEditorQuit(guide, "test.md", /Try the dotfiles/);
-    await verifyEditorQuit(tutor, "the-tutorial", /Welcome to the Neovim Tutorial/);
     emulator.stop();
 
     mkdirSync(dir + "packs");
