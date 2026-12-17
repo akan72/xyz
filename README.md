@@ -266,16 +266,22 @@ of the `xyz` Worker, named `pr-<N>`, made with
 inherit none of its bindings, so its `[previews]` block declares them again
 (`scripts/test_previews.py` checks it). A preview only gets a URL while
 Preview URLs are on for the Worker (`preview_urls = true`, which production
-deploys apply). `.github/workflows/pr-preview-cleanup.yml` deletes the
-preview when the PR closes.
+deploys apply). `.github/workflows/pr-preview.yml` deploys the preview after
+CI passes on the PR, and `.github/workflows/pr-preview-cleanup.yml` deletes it
+when the PR closes. Both run the default branch's copies of the workflow,
+`wrangler.toml` and the scripts, never the PR's, so PR code never runs next to
+the Cloudflare token: the preview deploys the build CI made from the PR.
 
 First-time setup:
 
 1. Set `bucket_name` in `wrangler.toml` (under `[[r2_buckets]]` and
    `[[previews.r2_buckets]]`) to your R2 bucket.
 2. `wrangler login` (or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
-3. Add repo secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and
-   `CLOUDFLARE_EMAIL` for GitHub Actions. `CLOUDFLARE_EMAIL` is the email of
+3. Create a GitHub environment named `cloudflare` whose deployment branches
+   are limited to `master`, and add the secrets `CLOUDFLARE_API_TOKEN`,
+   `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_EMAIL` to it, not to the repo. A
+   pull request runs its own copy of the workflows, so it can read any
+   repo-level secret. `CLOUDFLARE_EMAIL` is the email of
    the Cloudflare account that owns the token: wrangler prints it, and the
    Actions logs are public, but GitHub masks a secret in the log of any job
    that uses it. So each step that uses the token gets it too, and stops if

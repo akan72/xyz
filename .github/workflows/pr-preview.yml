@@ -1,0 +1,182 @@
+name: PR Preview
+
+# Deploys a Worker Preview for each same-repo PR after CI & Deploy passes on it.
+# workflow_run always runs this file, the scripts and package-lock.json from the
+# default branch, so a PR can't change any step that gets the Cloudflare token.
+# The only thing it takes from the PR is the built dist/ and build/, which run
+# on Cloudflare as the preview, never here.
+on:
+  workflow_run:
+    workflows: [CI & Deploy]
+    types: [completed]
+
+concurrency:
+  group: preview-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Deploy PR preview
+    runs-on: ubuntu-latest
+    # Forks get no preview: their build would deploy with the token's rights
+    # to an account the fork's author doesn't own.
+    if: |
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    # The Cloudflare secrets live in the `cloudflare` environment, which only
+    # the master branch can use. This job runs on master.
+    environment: cloudflare
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+
+      # The PR whose head is the commit CI built. Branch names are PR-controlled,
+      # so they go only into the API call, never into a shell.
+      - name: Find the PR
+        id: pr
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { data: pulls } = await github.rest.pulls.list({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              head: `${context.repo.owner}:${run.head_branch}`,
+            });
+            const matches = pulls.filter(p => p.head.sha === run.head_sha && p.head.repo.full_name === run.head_repository.full_name);
+            if (matches.length !== 1) {
+              // Two PRs from one branch into different bases each build their
+              // own merge, and the run doesn't say which one this is.
+              core.notice(`${matches.length} open PRs have head ${run.head_sha}, so there's no single PR to preview.`);
+              return;
+            }
+            const pr = matches[0];
+            core.setOutput('number', String(pr.number));
+            core.setOutput('sha', run.head_sha);
+
+      - name: Setup Node.js
+        if: steps.pr.outputs.number
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+
+      # --ignore-scripts here as well as in .npmrc, as in deploy.yml.
+      - name: Install wrangler
+        if: steps.pr.outputs.number
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # The PR's build, from the CI run. It goes to its own directory and only
+      # dist/ and build/ come out of it, so it can't overwrite node_modules
+      # (the wrangler that gets the token), wrangler.toml or the scripts.
+      - name: Download the built Worker
+        if: steps.pr.outputs.number
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: worker
+          path: ${{ runner.temp }}/worker
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Take dist/ and build/ from the artifact
+        if: steps.pr.outputs.number
+        run: |
+          set -eu
+          for d in dist build; do
+            if [ -L "$RUNNER_TEMP/worker/$d" ] || [ ! -d "$RUNNER_TEMP/worker/$d" ]; then
+              echo "::error::the artifact has no $d/ directory" >&2
+              exit 1
+            fi
+            rm -rf "$d"
+            mv "$RUNNER_TEMP/worker/$d" "$d"
+          done
+
+      # wrangler runs the [build] command before it deploys, so the preview
+      # uses wrangler.prebuilt.toml: wrangler.toml without [build].
+      - name: Write the no-build wrangler config
+        if: steps.pr.outputs.number
+        run: sh scripts/no-build-config.sh
+
+      # A Worker Preview of the one xyz Worker, named pr-<N>, at its own
+      # pr-<N>-xyz.<subdomain>.workers.dev URL. It gets the bindings in the
+      # default branch's [previews] block in wrangler.toml, never the
+      # [[routes]], so a PR can't take the custom domains or ship production.
+      # pr-preview-cleanup.yml deletes the Preview when the PR closes.
+      - name: Deploy PR preview
+        id: preview
+        if: steps.pr.outputs.number
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # wrangler names the email of the account that owns the token, in
+          # its JSON and after an authentication error, and these logs are
+          # public. GitHub masks a secret anywhere in the log of a job that
+          # uses it.
+          CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_EMAIL:?the CLOUDFLARE_EMAIL secret is missing, so the log could show the email of the account that owns the token}"
+          npx --no wrangler preview --config wrangler.prebuilt.toml --name "pr-${PR_NUMBER}" --json | tee /tmp/preview.log
+          URL="$(sh scripts/preview-url.sh /tmp/preview.log)"
+          echo "preview_name=pr-${PR_NUMBER}" >>"$GITHUB_OUTPUT"
+          echo "preview_url=${URL}" >>"$GITHUB_OUTPUT"
+          echo "::notice::Preview at ${URL}"
+
+      - name: Comment preview URL on PR
+        if: steps.preview.outputs.preview_url
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        env:
+          PREVIEW_URL: ${{ steps.preview.outputs.preview_url }}
+          PREVIEW_NAME: ${{ steps.preview.outputs.preview_name }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ steps.pr.outputs.sha }}
+        with:
+          script: |
+            const marker = '<!-- preview-deployment -->';
+            const previewUrl = process.env.PREVIEW_URL;
+            const previewName = process.env.PREVIEW_NAME;
+            const issueNumber = Number(process.env.PR_NUMBER);
+            const sha = process.env.HEAD_SHA.substring(0, 7);
+            const body = [
+              marker,
+              '### Cloudflare Workers preview',
+              '',
+              `Preview deployed for commit \`${sha}\`:`,
+              '',
+              `- URL: ${previewUrl}`,
+              `- Preview: \`${previewName}\` of the \`xyz\` Worker`,
+              '',
+              'This preview environment will be deleted when the PR is closed.',
+            ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+            });
+            const existing = comments.find(c => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                body,
+              });
+            }
