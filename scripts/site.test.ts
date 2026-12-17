@@ -259,10 +259,30 @@ describe("/projects", () => {
         }
     });
 
+    test("project titles are plain text followed by the available Website and code links", () => {
+        for (const [name, notation, links] of [
+            ["istheldown.com", ": (Website)", [["Website", "https://istheldown.com"]]],
+            ["vesta", ": (code)", [["code", "https://github.com/akan72/vesta"]]],
+            ["xyz", ": (Website, code)", [["Website", "https://alexkan.xyz/"], ["code", "https://github.com/akan72/xyz"]]],
+        ] as const) {
+            const li = items.find((li) => li.querySelector(".name")?.text === name)!;
+            const title = li.querySelector("span.name")!;
+            const group = title.nextElementSibling!;
+            assert.ok(group.classList.contains("project-links"), name);
+            assert.equal(group.text, notation, name);
+            const anchors = group.querySelectorAll("a");
+            assert.deepEqual(anchors.map((a) => [a.text, a.getAttribute("href")]), links, name);
+            assert.ok(anchors.every((a) => a.getAttribute("target") === "_blank"), name);
+            const markdownLinks = links.map(([label, href]) => `[${label}](${href})`).join(", ");
+            assert.ok(dist("projects.md").includes(`${name}: (${markdownLinks})`), name);
+        }
+    });
+
     test("pangea is coming soon, with no link to the game", () => {
         const li = items.find((li) => li.querySelector(".name")?.text === "pangea")!;
         assert.equal(li.querySelector(".soon")?.text, "Coming Soon ™️");
         assert.equal(li.querySelectorAll("a").length, 0);
+        assert.equal(li.querySelector(".project-links"), null);
         assert.ok(li.querySelector('iframe[src="https://pangea.akan72.workers.dev/embed"]'));
     });
 
