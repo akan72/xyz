@@ -1,6 +1,7 @@
 ---
 name: xyz
-url: https://github.com/akan72/xyz
+website: https://alexkan.xyz/
+code: https://github.com/akan72/xyz
 years:
   kind: since
   start: 2023

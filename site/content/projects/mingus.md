@@ -1,6 +1,6 @@
 ---
 name: mingus
-url: https://alexkan.xyz/mingus/
+website: https://alexkan.xyz/mingus/
 years:
   kind: single
   year: 2026
