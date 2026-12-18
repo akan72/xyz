@@ -346,6 +346,28 @@ describe("/writing", () => {
         assert.deepEqual(links.sort(), published.map((f) => `/writing/${f.replace(/\.mdx?$/, "")}`).sort());
     });
 
+    test("published posts disclose share options for their canonical URL and Markdown copy", () => {
+        assert.equal(doc("writing.html").querySelector("[data-post-share]"), null);
+        for (const file of published) {
+            const path = `/writing/${file.replace(/\.mdx?$/, "")}`;
+            const page = doc(`${path.slice(1)}.html`);
+            const share = page.querySelector("article .byline details[data-post-share]")!;
+            assert.ok(share, file);
+            assert.equal(share.querySelector("summary")?.text, "Share");
+            assert.ok(!share.hasAttribute("open"));
+            assert.equal(share.querySelector("[data-copy-link]")?.getAttribute("data-copy-link"), SITE_URL + path);
+            assert.equal(share.querySelector("[data-copy-markdown]")?.getAttribute("data-copy-markdown"), markdownPath(path));
+            const [x, linkedin] = share.querySelectorAll('a[target="_blank"][rel="noopener noreferrer"]')
+                .map((anchor) => new URL(anchor.getAttribute("href")!));
+            assert.equal(x.origin + x.pathname, "https://x.com/intent/tweet");
+            assert.equal(x.searchParams.get("url"), SITE_URL + path);
+            assert.equal(x.searchParams.get("text"), page.querySelector("article h1")?.text);
+            assert.equal(linkedin.origin + linkedin.pathname, "https://www.linkedin.com/sharing/share-offsite/");
+            assert.equal(linkedin.searchParams.get("url"), SITE_URL + path);
+            assert.doesNotMatch(dist(markdownPath(path).slice(1)), /x\.com\/intent\/tweet|linkedin\.com\/sharing\/share-offsite/);
+        }
+    });
+
     test("the desktop and compact contents link to the post's headings without duplicating them in Markdown", () => {
         for (const file of published) {
             const slug = `writing/${file.replace(/\.mdx?$/, "")}`;

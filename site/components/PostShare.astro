@@ -1,0 +1,43 @@
+---
+import { markdownPath } from "../integrations/agent-files.ts";
+
+interface Props {
+    url: string;
+    title: string;
+}
+
+const { url, title } = Astro.props;
+const markdown = markdownPath(new URL(url).pathname);
+const x = new URL("https://x.com/intent/tweet");
+x.search = new URLSearchParams({ url, text: title }).toString();
+const linkedin = new URL("https://www.linkedin.com/sharing/share-offsite/");
+linkedin.searchParams.set("url", url);
+---
+<details data-post-share>
+    <summary>Share</summary>
+    <div class="options">
+        <button type="button" data-copy-link={url} hidden>Copy link</button>
+        <button type="button" data-copy-markdown={markdown} hidden>Copy Markdown</button>
+        <a href={x} target="_blank" rel="noopener noreferrer">X</a>
+        <a href={linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+    </div>
+    <span role="status"></span>
+</details>
+
+<style>
+    summary, button {
+        color: var(--link, LinkText);
+        text-decoration: underline;
+        cursor: pointer;
+    }
+    summary { width: fit-content; }
+    summary, .options > * { padding-block: 0.25em; }
+    .options { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.875em; }
+    button { background: none; border: 0; padding-inline: 0; font: inherit; }
+    [role="status"] { display: block; }
+    @media (pointer: coarse) {
+        summary, .options > * { padding-block: 0.625em; }
+    }
+</style>
+
+<script src="../scripts/post-share.js"></script>

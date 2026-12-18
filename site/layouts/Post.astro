@@ -3,6 +3,7 @@
 // the shared page layout. site/pages/writing/[slug].astro renders each post.
 import type { MarkdownHeading } from "astro";
 import PostContents from "../components/PostContents.astro";
+import PostShare from "../components/PostShare.astro";
 import Page from "./Page.astro";
 import { formatDate, type Post } from "../lib/writing.ts";
 
@@ -38,10 +39,11 @@ const jsonLd = {
     </Fragment>
     <article>
         <h1>{title}</h1>
-        <p class="byline">
+        <div class="byline">
             <time datetime={datePublished}>{datePublished}</time>
             {draft && <strong> · Draft (shown in dev only)</strong>}
-        </p>
+            {!draft && <PostShare url={url} title={title} />}
+        </div>
         <PostContents headings={headings} />
         <slot />
     </article>
@@ -52,7 +54,7 @@ const jsonLd = {
     article { position: relative; line-height: 1.6; }
     article :global(:is(h1, h2, h3, ul, ol)) { max-width: var(--prose-width); }
     h1 { font-size: 1.6em; line-height: 1.2; margin: 0 0 4px; }
-    .byline { color: var(--muted, #666); margin: 0 0 2em; }
+    .byline { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1em; color: var(--muted, #666); margin: 0 0 2em; }
     article :global(:is(figure, img)) { max-width: min(100%, var(--prose-width)); }
     article :global(figure) { margin-inline: 0; }
     article :global(img) { display: block; height: auto; margin: 1.25em 0; }
