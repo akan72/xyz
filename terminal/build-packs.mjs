@@ -103,6 +103,22 @@ const settle = async (until) => {
 // robbyrussell's prompt, back at the shell
 const PROMPT = /➜/;
 const command = async (line, until = PROMPT) => { press(line + "\r"); await settle(until); };
+const verifyEditorQuit = async (pane, label) => {
+    // Zoom so the other panes' prompts cannot satisfy the timing check.
+    press(`tmux resize-pane -Z -t ${pane.id} \\; send-keys -t ${pane.id} Escape ":echo 'quit-' . 'ready'" Enter\r`);
+    await settle(/quit-ready/);
+    const quitStarted = performance.now();
+    press("\x1b:wqa\r");
+    const promptTimeout = 5000;
+    while (!/➜ +dotfiles/.test(screen()) && performance.now() - quitStarted < promptTimeout) await sleep(25);
+    const promptMs = Math.round(performance.now() - quitStarted);
+    if (promptMs >= promptTimeout) {
+        throw new Error(`No ${label} shell prompt within ${promptTimeout} ms of :wqa. Recent console output: ${JSON.stringify(screen().slice(-500))}`);
+    }
+    await command(`test -n "$ZSH_VERSION" && test "$PWD" = "$HOME/dotfiles" && test "$TMUX_PANE" = ${pane.id} && printf 'editor-%s\\n' quit`, /editor-quit/);
+    console.log(`Saving and quitting ${label} with :wqa restored the prompt in ${promptMs} ms (limit ${promptTimeout} ms) and left a working shell in the same tmux pane.`);
+    await command("tmux resize-pane -Z");
+};
 const nvim = async (file, name, content, check = () => {}) => {
     await command(`nvim ${file}`, content);
     check();
@@ -156,8 +172,8 @@ emulator.add_listener("emulator-loaded", async () => {
         throw new Error(`Unexpected restored pane layout: ${JSON.stringify(reported)}`);
     }
 
-    await command(`tmux send-keys -t ${tutor.id} ":echo join([&filetype, winnr('$'), g:colors_name, &wrap, &linebreak, synIDattr(synIDtrans(hlID('SignColumn')), 'name')], '-')" Enter`, /tutor-1-gruvbox-1-1-Normal/);
-    await command(`tmux send-keys -t ${guide.id} ":echo join([expand('%:t'), &wrap, &linebreak, &number, winnr('$'), g:colors_name], '-')" Enter`, /test\.md-1-1-0-1-gruvbox/);
+    await command(`tmux send-keys -t ${tutor.id} ":echo join([&filetype, winnr('$'), g:colors_name, &wrap, &linebreak, synIDattr(synIDtrans(hlID('SignColumn')), 'name'), &ttyfast], '-')" Enter`, /tutor-1-gruvbox-1-1-Normal-0/);
+    await command(`tmux send-keys -t ${guide.id} ":echo join([expand('%:t'), &wrap, &linebreak, &number, winnr('$'), g:colors_name, &ttyfast], '-')" Enter`, /test\.md-1-1-0-1-gruvbox-0/);
     await command('test "$(id -un)" = visitor && test "$HOME" = /home/visitor && test -w "$HOME" && printf "guest-%s\\n" visitor', /guest-visitor/);
     await command('test -f test.md && test -z "$(git status --porcelain)" && printf "guide-%s\\n" clean', /guide-clean/);
     await command('test "$LANG" = C.UTF-8 && test "$(git config user.email)" = demo@example.invalid && test "$(git config core.pager)" = cat && printf "guest-%s\\n" ok', /guest-ok/);
@@ -204,6 +220,9 @@ emulator.add_listener("emulator-loaded", async () => {
         }
         console.log(`At ${cols} columns: tutorial ${left}, guide and shell ${right}.`);
     }
+    await verifyEditorQuit(guide, "test.md");
+    await verifyEditorQuit(tutor, "the tutorial");
+    await command(`tmux select-pane -t ${shell.id}`);
     console.log("Vimtutor opened the built-in tutorial with a fresh, isolated config on both launches.");
     await command("tutor_slot=/tmp/vimtutor-preload-1; until [[ -d \"$tutor_slot/ready\" ]]; do sleep 1; done; printf 'slot-%s\\n' ready", /slot-ready/);
     await command("pane=$(tmux split-window -dP -F '#{pane_id}' -c \"$PWD\" 'exec vimtutor'); until tmux capture-pane -pt \"$pane\" | grep -q 'Welcome to the Neovim Tutorial'; do sleep 1; done; printf 'tutor-pane-%s\\n' attached", /tutor-pane-attached/);
