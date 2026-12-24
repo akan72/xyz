@@ -11,7 +11,7 @@ trap 'rm -rf "$source_repo"' EXIT
 fetch_commit https://github.com/akan72/dotfiles.git "$source_repo" "$1"
 
 mkdir -p dotfiles .config/tmux-powerline
-files=(README.md bashrc bash_profile shared.sh zshrc gitconfig tmux.conf tmux-powerline nvim)
+files=(README.md ALIASES.md bashrc bash_profile shared.sh zshrc gitconfig tmux.conf tmux-powerline nvim)
 if git -C "$source_repo" ls-tree -r FETCH_HEAD -- "${files[@]}" | awk '$1 != "100644" && $1 != "100755" { bad=1 } END { exit !bad }'; then
     echo "Expected only regular files in the dotfiles allowlist" >&2
     exit 1
