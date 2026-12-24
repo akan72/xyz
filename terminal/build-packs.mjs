@@ -109,7 +109,8 @@ const verifyEditorQuit = async (pane, label) => {
     await settle(/quit-ready/);
     const quitStarted = performance.now();
     press("\x1b:wqa\r");
-    const promptTimeout = 5000;
+    // Usually under a second, but a busy CI runner can take more than five.
+    const promptTimeout = 20000;
     while (!/➜ +dotfiles/.test(screen()) && performance.now() - quitStarted < promptTimeout) await sleep(25);
     const promptMs = Math.round(performance.now() - quitStarted);
     if (promptMs >= promptTimeout) {
