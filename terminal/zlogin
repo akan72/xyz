@@ -11,7 +11,7 @@ if [[ -o interactive && -z $TMUX && $(tty) == /dev/hvc0 ]]; then
         source-file "$HOME/.tmux.conf" \; \
         set-hook -g after-new-window 'split-window -h -l 35% -c "#{pane_current_path}" ; select-pane -L' \; \
         split-window -h -l 35% -c "$PWD" \; \
-        send-keys "clear; NVIM_NOTTYFAST=1 nvim -c 'autocmd VimEnter * ++once exe \"NvimTreeClose\" | setlocal wrap linebreak nonumber norelativenumber signcolumn=no' test.md" Enter \; \
+        send-keys "clear; NVIM_NOTTYFAST=1 nvim -c 'autocmd VimEnter * ++once exe \"NvimTreeClose\" | setlocal wrap linebreak nonumber norelativenumber signcolumn=no' -c 'lua require([[vim.lsp.client]]); require([[mason-core.terminator]])' test.md" Enter \; \
         split-window -v -c "$PWD" \; \
         source-file /usr/local/share/demo.tmux
 fi
