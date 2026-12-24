@@ -1,6 +1,6 @@
 ---
 name: vesta
-url: https://github.com/akan72/vesta
+code: https://github.com/akan72/vesta
 years:
   kind: single
   year: 2026

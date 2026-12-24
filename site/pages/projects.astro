@@ -35,9 +35,9 @@ const icons: Record<NonNullable<(typeof projects)[number]["icon"]>, string> = { 
     <h1>Projects</h1>
     <p class="section-subtext">Selected personal projects from over the years with demos</p>
     <ul class="projects">
-        {projects.map(({ name, url, comingSoon, Content, media, icon, stack, ...project }) => (
+        {projects.map(({ name, website, code, comingSoon, Content, media, icon, stack, ...project }) => (
             <li>
-                {url ? <a href={url} target="_blank">{name}</a> : <span class="name">{name}</span>} <span class="years">{years(project.years)}</span> {comingSoon && <span class="soon">Coming Soon ™️</span>}
+                <span class="name">{name}</span>{(website || code) && <span class="project-links">: ({website && <a href={website} target="_blank">Website</a>}{website && code && ", "}{code && <a href={code} target="_blank">code</a>})</span>} <span class="years">{years(project.years)}</span> {comingSoon && <span class="soon">Coming Soon ™️</span>}
                 {icon && <img class="icon" src={`/assets/icons/${icon}.svg`} alt={icons[icon]} width="20" height="20">}
                 <Content />
                 <p class="meta">{stack.join(" · ")}</p>

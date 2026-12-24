@@ -1,6 +1,6 @@
 ---
 name: cig_scraper
-url: https://github.com/akan72/cig_scraper
+code: https://github.com/akan72/cig_scraper
 years:
   kind: single
   year: 2025

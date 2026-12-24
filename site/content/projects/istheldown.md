@@ -1,6 +1,6 @@
 ---
 name: istheldown.com
-url: https://istheldown.com
+website: https://istheldown.com
 years:
   kind: single
   year: 2026

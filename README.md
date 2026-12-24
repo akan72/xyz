@@ -99,7 +99,7 @@ sentence or two about it as the body:
 
     ---
     name: notes
-    url: https://github.com/akan72/notes
+    code: https://github.com/akan72/notes
     years:
       kind: since        # (2024-Present); or kind: range with start and end,
       start: 2024        # (2020-2023); or kind: single with year, (2025)
@@ -111,6 +111,9 @@ sentence or two about it as the body:
 
     What it does. Links like [this one](https://example.com) open in a new tab.
 
+Set `website`, `code`, or both to link to the live site and source. If neither
+is available, `comingSoon: true` shows "Coming Soon ™️" after the years.
+
 `media: subway-vis` puts the live istheldown figure under the description.
 `media: mingus-3d` frames the mingus map, with a second tab that frames its SQL
 playground (`site/components/MingusEmbed.astro`). Both share one square box.
@@ -121,8 +124,6 @@ the page, since DuckDB and the tables are about 14 MB. The frame points at
 `media: pangea-board` frames a Pangea board, random-move bots on the Earth map,
 from `pangea.akan72.workers.dev/embed` (`site/components/PangeaEmbed.astro`).
 Nothing on it links to the game, which isn't out yet.
-`comingSoon: true` in place of `url` shows the name without a link and
-"Coming Soon ™️" after the years.
 `media: vesta-demo` embeds Vesta's generated offline board preview and text view,
 followed by a muted recording of a real board (`public/assets/vesta-board.mp4`).
 See [docs/vesta/README.md](docs/vesta/README.md) for regeneration instructions
@@ -134,7 +135,7 @@ and [`@pierre/diffs`](https://diffs.com)). The build reads the history from git
 (`site/lib/repo-git.ts`) and writes it, with each commit's patch, to
 `/repo/xyz/` (`site/pages/repo/xyz/`), so it needs the full clone.
 `astro build` fails if an entry doesn't match the schema in
-`site/content.config.ts` (an https URL or `comingSoon: true`, a known kind of years with the start
+`site/content.config.ts` (HTTPS links or `comingSoon: true`, a known kind of years with the start
 before the end, a non-empty stack), or if two projects share an `order`.
 
 ## Writing
