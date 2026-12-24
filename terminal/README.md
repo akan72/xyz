@@ -5,8 +5,15 @@ VM has neither an emulated NIC nor a network relay. The terminal renderer is
 inside an opaque-origin sandboxed iframe; the Worker also applies a Content
 Security Policy allowing downloads only from the public terminal asset path.
 Stopping the terminal or leaving the page discards the guest's writes.
-The demo starts in tmux with `~/test.md` open in a full-height Neovim pane on
-the left and two equal-height zsh panes on the right. The upper shell is focused.
+All three tmux panes start in `~/dotfiles`. The wider left pane runs Neovim's
+original interactive tutorial, offline and without the demo's editor
+configuration (as `vimtutor` does in a shell). On the right, the dotfiles'
+Neovim shows `test.md` without its file tree above the focused zsh pane. When
+the terminal is under 80 columns wide, as on a phone, the tutorial fills it;
+Ctrl+A z shows the other panes. Running `nvim` opens the dotfiles' editor beside the
+checkout's file tree. The tree's icons use Symbols Nerd Font Mono, cut down to
+the glyphs the guest's files use and served with the MIT license included in
+the Nerd Fonts release.
 
 The guest installs a pinned, allowlisted snapshot of Alex's public shell, tmux,
 Git and Neovim configuration with its plugins. No host home directory,
@@ -19,7 +26,7 @@ replaying the saved VM state.
 ## Build locally
 
 On Linux with Docker able to run `linux/386` containers, Node 22.18+, Python
-with `zstandard`, `zstd`, curl and unzip:
+with `zstandard` and `fonttools`, `zstd`, curl and unzip:
 
 ```sh
 npm ci
@@ -34,6 +41,9 @@ production security headers. CI caches the scanned files by terminal source
 and dependency lockfile and deploys them through Workers Static Assets.
 The guest filesystem ships in static chunks, with one copy of each file and
 separate chunks for the first interactive prompt and the most-used tools. The VM
-snapshot waits for the shell to run its first command without retaining history
-and leaves out freed boot pages. The browser downloads it in parallel with the
-emulator. The generated `public/terminal-assets/` directory is not checked in.
+snapshot waits for the shell to accept a bracketed paste and run its first
+command without retaining history, and leaves out freed boot pages. The parent
+page downloads the public snapshot without credentials and transfers it to
+the sandbox while the emulator loads. This lets the browser reuse the snapshot
+across otherwise unrelated opaque-origin frames. The generated
+`public/terminal-assets/` directory is not checked in.

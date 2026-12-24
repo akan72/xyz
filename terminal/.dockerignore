@@ -3,7 +3,13 @@
 !install-dotfiles.sh
 !inittab
 !motd
+!nvim
+!nvim-preload.lua
+!slots.sh
+!demo.tmux
+!status.tmux
 !test.md
 !v86-boot
 !v86-clock
+!vimtutor
 !zlogin

@@ -1,0 +1,70 @@
+#!/bin/sh
+# Neovim's own tutorial, without the demo's editor configuration, so its
+# lessons can't overwrite the dotfiles. The snapshot parks one headless
+# Tutor so a typed vimtutor opens at once; a cold Neovim takes tens of
+# seconds in the VM. The demo's left tmux pane starts it with --demo, in the
+# dotfiles' colors.
+preload=/tmp/vimtutor-preload
+case "${VIMTUTOR_PRELOAD:-}" in
+1)
+    # shellcheck source=slots.sh
+    . /usr/local/share/slots.sh
+    config_home=$preload-$VIMTUTOR_PRELOAD
+    unset VIMTUTOR_PRELOAD
+    while mkdir -m 700 -- "$config_home"; do
+        trap 'rm -rf -- "$config_home"' EXIT
+        session=$(mktemp -d "$config_home/session.XXXXXX") || exit 1
+        XDG_CONFIG_HOME="$config_home" nvim --headless --listen "$session/socket" --clean +Tutor \
+            "+lua vim.schedule(function() assert(vim.uv.kill(vim.fn.getpid(), 'sigstop')) end)" &
+        pid=$!
+        slot_park "$pid" "$session" "$config_home/ready" || exit 1
+        wait "$pid"
+        [ -d "$config_home/claimed" ] || exit 1
+        rm -rf -- "$config_home"
+        trap - EXIT
+        slot_wait_for_idle
+    done
+    exit 1
+    ;;
+esac
+if [ "$#" = 0 ] && [ -t 0 ] && [ -t 1 ] && [ "$PWD" = "$HOME/dotfiles" ] && [ "${LANG:-}" = C.UTF-8 ] &&
+    [ -z "${LC_ALL:-}${LC_MESSAGES:-}${VIM:-}${VIMRUNTIME:-}" ]; then
+    slot=$preload-1
+    set -- "$slot"/session.*/socket
+    if [ -S "$1" ] && read -r pid < "${1%/socket}/pid" &&
+        mv -T -- "$slot/ready" "$slot/claimed" 2>/dev/null; then
+        socket=$1
+        trap 'if [ -n "${client:-}" ]; then kill "$client" 2>/dev/null || :; fi
+              if [ -S "$socket" ]; then
+                  kill -CONT "$pid" 2>/dev/null || :
+                  nvim --clean --server "$socket" --remote-expr "execute(\"qa!\")" >/dev/null 2>&1 || :
+              fi' EXIT
+        trap 'exit 129' HUP
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+        kill -CONT "$pid" || exit 1
+        exec 3<&0
+        nvim --server "$socket" --remote-ui <&3 3<&- &
+        client=$!
+        wait "$client"
+        status=$?
+        client=
+        exit "$status"
+    fi
+    set --
+fi
+config_home=$(mktemp -d) || exit 1
+trap 'rm -rf -- "$config_home"' EXIT
+if [ "$#" = 1 ] && [ "$1" = --demo ]; then
+    gruvbox=$HOME/.local/share/nvim/lazy/gruvbox.nvim
+    # The pane sets its own colors, so skip the terminal queries, whose 100 ms
+    # timeout the VM can miss while the shells start (E1568). A restored VM can
+    # take seconds to redraw, past the default redrawtime that turns off syntax.
+    # The sign column takes the editor background instead of gruvbox's grey,
+    # and long lines wrap to fit a phone.
+    NVIM_NOTTYFAST=1 XDG_CONFIG_HOME="$config_home" nvim --clean --cmd "set rtp^=$gruvbox" \
+        -c 'set background=dark termguicolors redrawtime=10000 | colorscheme gruvbox | hi! link SignColumn Normal' \
+        -c Tutor -c 'silent! only | setlocal wrap linebreak'
+    exit
+fi
+XDG_CONFIG_HOME="$config_home" nvim --clean +Tutor

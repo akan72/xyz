@@ -27,22 +27,32 @@ emulator.add_listener("emulator-ready", () => {
 emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     output += decoder.decode(bytes, { stream: true });
     if (phase === "login") {
-        // Wait for the welcome buffer and the right pane's robbyrussell prompt.
-        if (!output.includes("Try the dotfiles") || !output.includes("➜")) return;
+        // Wait for the tutorial, the guide and the shell's robbyrussell prompt.
+        if (!output.includes("Try the dotfiles") || !output.includes("Welcome to the Neovim Tutorial") || !output.includes("➜")) return;
         console.log(`Logged in after ${seconds()} s`);
         phase = "prime";
         output = "";
-        terminal.key(" [[ -o histignorespace ]] && printf 'shell-%s\\n' ready\r");
+        // Prime zsh's lazy bracketed-paste widget as well as command execution.
+        terminal.key("\x1b[200~ [[ -o histignorespace ]] && printf 'shell-%s\\n' ready\x1b[201~\r");
         return;
     }
     if (phase === "prime") {
         const text = plain();
         const ready = text.indexOf("shell-ready");
         if (ready === -1 || !text.slice(ready + "shell-ready".length).includes("➜")) return;
+        phase = "editors";
+        output = "";
+        terminal.key(" (VIMTUTOR_PRELOAD=1 vimtutor </dev/null >/dev/null 2>&1 & nvim --terminal-preload </dev/null >/dev/null 2>&1 &) && until [[ -d /tmp/vimtutor-preload-1/ready && -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editors-%s\\n' ready\r");
+        return;
+    }
+    if (phase === "editors") {
+        const text = plain();
+        const ready = text.indexOf("editors-ready");
+        if (ready === -1 || !text.slice(ready + "editors-ready".length).includes("➜")) return;
         phase = "clear";
         output = "";
         // Clear the priming output and drop the leading-space command from zsh history.
-        terminal.key(" clear\r");
+        terminal.key(" tmux source-file /usr/local/share/status.tmux && clear\r");
         return;
     }
     if (phase !== "clear" || !plain().includes("➜")) return;

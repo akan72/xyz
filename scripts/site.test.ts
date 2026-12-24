@@ -183,15 +183,25 @@ describe("every page", () => {
     });
 });
 
-test("the terminal mounts from its page script and the embed has no site shell", () => {
+test("the terminal mounts from its page script on /terminal and /projects, and the embed has no site shell", () => {
     const page = doc("terminal.html");
     assert.equal(page.querySelector(".terminal-figure button")?.text, "Start the terminal");
-    assert.equal(page.querySelector(".keyboard-hint")?.text, "Press Escape, then Tab to return to the Stop button.");
+    assert.equal(page.querySelector(".keyboard-hint"), null);
     assert.equal(page.querySelector("iframe"), null);
+    assert.ok(page.querySelector(".terminal-figure")?.hasAttribute("data-autostart"));
+    assert.equal(page.querySelector(".terminal-figure")?.getAttribute("data-autostart"), "immediate");
+    const projects = doc("projects.html").querySelector(".terminal-figure");
+    assert.equal(projects?.querySelector("button")?.text, "Start the terminal");
+    assert.equal(projects?.getAttribute("data-autostart"), "nearby");
     for (const file of htmlFiles.filter(file => file !== "terminal.html")) {
         assert.doesNotMatch(dist(file), /\/terminal-(?:embed|assets\/)/, file);
     }
     const embed = doc("terminal-embed.html");
+    const count = "terminal-assets/state/count.json";
+    const expected = existsSync(`dist/${count}`) ? dist(count).trim() : undefined;
+    for (const figure of [page.querySelector(".terminal-figure"), projects, embed.querySelector(".terminal-figure")]) {
+        assert.equal(figure?.getAttribute("data-state-parts"), expected);
+    }
     assert.equal(embed.querySelector("header"), null);
     assert.equal(embed.querySelectorAll("script").length, 1);
     assert.equal(embed.querySelector('meta[name="robots"]')?.getAttribute("content"), "noindex");
@@ -334,6 +344,32 @@ describe("/writing", () => {
     test("the index links every published post", () => {
         const links = doc("writing.html").querySelectorAll("main li a").filter((a) => !a.closest(".case-studies")).map((a) => a.getAttribute("href"));
         assert.deepEqual(links.sort(), published.map((f) => `/writing/${f.replace(/\.mdx?$/, "")}`).sort());
+    });
+
+    test("the desktop and compact contents link to the post's headings without duplicating them in Markdown", () => {
+        for (const file of published) {
+            const slug = `writing/${file.replace(/\.mdx?$/, "")}`;
+            const page = doc(`${slug}.html`);
+            const headings = page.querySelectorAll("article h2, article h3");
+            const menus = page.querySelectorAll("[data-post-contents]");
+            assert.equal(menus.length, headings.length ? 2 : 0, file);
+            if (headings.length) {
+                const compact = page.querySelector("details[data-post-contents]");
+                assert.ok(compact, file);
+                assert.ok(!compact.hasAttribute("open"), file);
+            }
+            for (const menu of menus) {
+                const links = menu.querySelectorAll('nav[aria-label="Contents"] a');
+                assert.deepEqual(links.map((link) => [decodeURIComponent(link.getAttribute("href") ?? ""), link.text]), headings.map((heading) => {
+                    const id = heading.getAttribute("id");
+                    assert.ok(id, heading.text);
+                    return [`#${id}`, heading.text];
+                }), file);
+            }
+            const markdown = dist(`${slug}.md`);
+            assert.ok(!markdown.includes(`](${SITE_URL}/${slug}#`), file);
+            assert.ok(!dist("llms-full.txt").includes(`](${SITE_URL}/${slug}#`), file);
+        }
     });
 
     test("Case Studies links every case study where it was published, newest first", () => {

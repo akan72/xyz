@@ -30,21 +30,32 @@ test("Terminal frame is sandboxed and can connect only to its public assets", as
     assert.deepEqual(csp.filter(directive => directive.startsWith("connect-src ")), [`connect-src ${origin}/terminal-assets/`]);
     assert.equal(response.headers.get("referrer-policy"), "no-referrer");
     const source = await response.text();
-    const modulePath = parse(source).querySelector('script[type="module"]')?.getAttribute("src");
+    const embed = parse(source);
+    const version = content("terminal-assets/version.txt").toString().trim();
+    assert.match(version, /^[a-f0-9]{64}$/);
+    assert.equal(embed.querySelector(".terminal-figure")?.getAttribute("data-asset-version"), version);
+    const parent = parse(await (await request("/terminal")).text());
+    assert.equal(parent.querySelector(".terminal-figure")?.getAttribute("data-asset-version"), version);
+    assert.equal(embed.querySelector('link[rel="preload"]')?.getAttribute("href"), "/terminal-assets/v86.wasm?v=" + version);
+    const modulePath = embed.querySelector('script[type="module"]')?.getAttribute("src");
     assert.ok(modulePath?.startsWith("/_astro/"));
     assert.equal((await request(modulePath!, "*/*", "GET", { Origin: "null" })).headers.get("access-control-allow-origin"), "*");
 });
 
 test("Terminal assets can be read from the opaque frame origin", async () => {
+    const version = content("terminal-assets/version.txt").toString().trim();
     const assets = [
         files.find(file => file === "terminal-assets/packs/fs-0.bin"),
         files.find(file => file === "terminal-assets/packs/nvim-0.bin"),
         files.find(file => file === "terminal-assets/packs/index.json"),
         files.find(file => file === "terminal-assets/v86.wasm"),
+        files.find(file => file === "terminal-assets/SymbolsNerdFontMono-Regular.ttf"),
+        files.find(file => file === "terminal-assets/state/count.json"),
+        files.find(file => file === "terminal-assets/state/part-000"),
     ];
     for (const file of assets) {
         assert.ok(file, "Build the terminal assets or supply the endpoint test fixtures");
-        const response = await request("/" + file, "*/*", "HEAD", { Origin: "null" });
+        const response = await request("/" + file + "?v=" + version, "*/*", "HEAD", { Origin: "null" });
         assert.equal(response.status, 200, file);
         assert.equal(response.headers.get("access-control-allow-origin"), "*", file);
         assert.equal(response.headers.get("cache-control"), "public, max-age=86400, stale-while-revalidate=604800", file);

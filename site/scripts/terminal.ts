@@ -1,44 +1,64 @@
 import { vmOptions } from "../../terminal/vm-options.ts";
+import { assetError, createPackLoader, fetchAsset, fetchBuffer, loadStartupState, terminalAssets, versionedAsset } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
+import { hasWebAssembly, loadTerminalIcons, missingWebAssemblyMessage, startupFailureMessage, waitForGuestOutput } from "./terminal-startup.ts";
 
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
-if (figure) {
+if (figure && !hasWebAssembly()) {
+    figure.querySelector<HTMLElement>(".status")!.textContent = missingWebAssemblyMessage;
+} else if (figure) {
     const status = figure.querySelector<HTMLElement>(".status")!;
     const screen = figure.querySelector<HTMLElement>(".screen")!;
-    const failed = () => { status.textContent = "The terminal couldn't start. Stop it and try again."; };
+    const started = performance.now();
+    const startup = waitForGuestOutput(() => {
+        const elapsed = performance.now() - started;
+        status.textContent = `Running, started in ${(elapsed / 1000).toFixed(1)} s. It stops when you leave the page.`;
+        figure.dataset.startedMs = String(Math.round(elapsed));
+        window.parent.postMessage("terminal:ready", "*");
+    }, () => {
+        status.textContent = "Still waiting for the Linux guest. If the terminal stays blank, stop it and try again.";
+    });
+    const failed = (error: unknown) => {
+        startup.cancel();
+        console.error("The terminal couldn't start", error);
+        status.textContent = startupFailureMessage(error);
+    };
     run().catch(failed);
 
     async function run() {
-        const started = performance.now();
         status.textContent = "Loading the emulator and VM snapshot…";
-        const files = "/terminal-assets/";
-        // The dotfiles' plugins draw Nerd Font icons; the terminal falls back
-        // to this font for them. Loaded before drawing, which measures fonts.
-        const symbols = new FontFace("Symbols Nerd Font Mono", `url(${files}SymbolsNerdFontMono-Regular.ttf)`);
-        const loadPack = createPackLoader(files + "packs/");
+        const files = terminalAssets;
+        const version = figure!.dataset.assetVersion ?? "";
+        const partCount = Number(figure!.dataset.stateParts);
+        const loadPack = createPackLoader(files + "packs/", version);
         const [{ V86 }, { ghostty, Terminal, FitAddon }, state, packIndex, wasm, bios, vgaBios] = await Promise.all([
             import("v86"),
             import("ghostty-web").then(async ({ Ghostty, Terminal, FitAddon }) => ({
                 ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
             })),
-            loadState(files),
-            fetchAsset(files + "packs/index.json").then(async (response) => {
+            loadStartupState(window, version, partCount),
+            fetchAsset(versionedAsset(files + "packs/index.json", version)).then(async (response) => {
                 const index: PackIndex = await response.json();
                 prefetchPack(loadPack, index, "startup-0.bin");
                 return index;
             }),
-            WebAssembly.compileStreaming(fetchAsset(files + "v86.wasm")),
+            WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version)))
+                .catch((error) => { throw assetError(files + "v86.wasm", error); }),
             fetchBuffer(files + "seabios.bin"),
             fetchBuffer(files + "vgabios.bin"),
-            symbols.load().then((font) => document.fonts.add(font)),
         ]);
         const colors = { background: "#282828", foreground: "#ebdbb2" };
 
         screen.hidden = false;
-        const term = new Terminal({
+        class EmbeddedTerminal extends Terminal {
+            override focus(requestedByParent = false) {
+                if (requestedByParent || document.hasFocus()) super.focus();
+            }
+        }
+        const term = new EmbeddedTerminal({
             ghostty,
             fontSize: 13,
-            fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Symbols Nerd Font Mono", monospace',
+            fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
             cursorBlink: true,
             // gruvbox dark, the colorscheme in the dotfiles
             theme: {
@@ -70,10 +90,9 @@ if (figure) {
         });
         window.addEventListener("focus", () => term.focus());
         window.addEventListener("message", (event) => {
-            if (event.source === window.parent && event.data === "terminal:focus") term.focus();
+            if (event.source === window.parent && event.data === "terminal:focus") term.focus(true);
         });
         fit.fit();
-        term.focus();
 
         const emulator = new V86({
             ...vmOptions(files),
@@ -138,6 +157,7 @@ if (figure) {
             writing = true;
             term.write(bytes);
             writing = false;
+            startup.output(bytes);
         });
         term.onData((text) => {
             if (writing) inputQueue.reply(text);
@@ -186,33 +206,13 @@ if (figure) {
             size = [term.cols, term.rows];
             send("\x01r");
             fit.observeResize();
-            term.focus();
-            window.parent.postMessage("terminal:ready", "*");
-            const seconds = ((performance.now() - started) / 1000).toFixed(1);
-            status.textContent = `Running, started in ${seconds} s. It stops when you leave the page.`;
-            figure!.dataset.startedMs = String(Math.round(performance.now() - started));
+        });
+        void loadTerminalIcons(files + "SymbolsNerdFontMono-Regular.ttf").then((loaded) => {
+            if (!loaded) return;
+            term.options.fontFamily = '"Symbols Nerd Font Mono", ' + term.options.fontFamily;
+            fit.fit();
         });
     }
-}
-
-async function fetchAsset(url: string) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("Terminal download failed: " + response.status);
-    return response;
-}
-
-async function fetchBuffer(url: string) {
-    return (await fetchAsset(url)).arrayBuffer();
-}
-
-async function loadState(files: string): Promise<ArrayBuffer> {
-    const part = (index: number) => fetchBuffer(files + `state/part-${String(index).padStart(3, "0")}`);
-    const remaining = fetchAsset(files + "state/count.json").then(async (response) => {
-        const count: number = await response.json();
-        return Promise.all(Array.from({ length: count - 1 }, (_, index) => part(index + 1)));
-    });
-    const [first, rest] = await Promise.all([part(0), remaining]);
-    return rest.length ? new Blob([first, ...rest]).arrayBuffer() : first;
 }
 
 // v86's 9p storage looks up a complete file on a cache miss. The asset
@@ -225,28 +225,13 @@ type FileStorage = {
 };
 type PackIndex = Record<string, [pack: string, offset: number, length: number]>;
 
-function createPackLoader(url: string) {
-    const packs = new Map<string, Promise<Uint8Array>>();
-    return (pack: string) => {
-        let data = packs.get(pack);
-        packs.delete(pack);
-        if (!data) {
-            data = fetchBuffer(url + pack).then((buffer) => new Uint8Array(buffer));
-            data.catch(() => { if (packs.get(pack) === data) packs.delete(pack); });
-        }
-        packs.set(pack, data);
-        if (packs.size > 3) packs.delete(packs.keys().next().value!);
-        return data;
-    };
-}
-
 type LoadPack = ReturnType<typeof createPackLoader>;
 
 function prefetchPack(load: LoadPack, index: PackIndex, name: string) {
     if (Object.values(index).some(([pack]) => pack === name)) load(name).catch(() => {});
 }
 
-function loadPacks(storage: FileStorage, load: LoadPack, index: PackIndex, failed: () => void) {
+function loadPacks(storage: FileStorage, load: LoadPack, index: PackIndex, failed: (error: unknown) => void) {
     // Keep files the VM has read even after close; the chunk cache stays bounded.
     storage.uncache = () => {};
     storage.load_from_server = async (sha, size) => {
@@ -258,7 +243,7 @@ function loadPacks(storage: FileStorage, load: LoadPack, index: PackIndex, faile
             await storage.cache(sha, data);
             return data;
         } catch (error) {
-            failed();
+            failed(error);
             throw error;
         }
     };

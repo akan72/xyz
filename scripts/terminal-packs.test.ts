@@ -3,7 +3,134 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { createPackLoader, loadStartupState, loadState, parentStartup, terminalEmbedSrc } from "../site/scripts/terminal-assets.ts";
 import { packFiles } from "../terminal/pack-files.mjs";
+
+test("snapshot fetches use one version, omit credentials and preserve slice order", async (t) => {
+    const controller = new AbortController();
+    const fetched: string[] = [];
+    let finishFirst: (response: Response) => void;
+    t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+        assert.equal(options.credentials, "omit");
+        assert.equal(options.signal, controller.signal);
+        const [part, query] = url.split("/").at(-1)!.split("?");
+        assert.equal(query, "v=test-version");
+        fetched.push(part);
+        if (part === "part-000") return new Promise<Response>((resolve) => { finishFirst = resolve; });
+        if (part === "count.json") return Response.json(3);
+        if (part === "part-001") return new Response("middle");
+        finishFirst(new Response("start"));
+        return new Response("end");
+    });
+    assert.equal(new TextDecoder().decode(await loadState("test-version", controller.signal)), "startmiddleend");
+    assert.deepEqual(fetched, ["part-000", "count.json", "part-001", "part-002"]);
+});
+
+test("a standalone frame starts every part without requesting count.json when HTML supplies the count", async (t) => {
+    const first = Promise.withResolvers<Response>();
+    const fetch = t.mock.method(globalThis, "fetch", (url: string) => {
+        if (url.endsWith("part-000?v=current")) return first.promise;
+        assert.ok(url.endsWith("part-001?v=current"));
+        return Promise.resolve(new Response("end"));
+    });
+    const frame = {} as Window;
+    Object.assign(frame, { parent: frame });
+    const state = loadStartupState(frame, "current", 2);
+    assert.equal(fetch.mock.callCount(), 2);
+    first.resolve(new Response("start"));
+    assert.equal(new TextDecoder().decode(await state), "startend");
+});
+
+test("missing parent snapshot falls back once and ignores a late message", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const origin = "https://example.com";
+    const parent = Object.assign(new EventTarget(), { postMessage() {} });
+    const frame = Object.assign(new EventTarget(), { parent, location: { origin, search: parentStartup } });
+    const removeListener = t.mock.method(frame, "removeEventListener");
+    const part = Promise.withResolvers<Response>();
+    const fetch = t.mock.method(globalThis, "fetch", async (url: string) =>
+        url.endsWith("count.json?v=test-version") ? Response.json(1) : part.promise);
+
+    const state = loadStartupState(frame as unknown as Window, "test-version");
+    t.mock.timers.tick(4999);
+    assert.equal(fetch.mock.callCount(), 0);
+    t.mock.timers.tick(1);
+    await Promise.resolve();
+    assert.equal(removeListener.mock.callCount(), 1);
+    assert.equal(fetch.mock.callCount(), 2);
+    frame.dispatchEvent(Object.assign(new Event("message"), {
+        source: parent, origin, data: { type: "terminal:state", version: "test-version", buffer: new ArrayBuffer(0) },
+    }));
+    part.resolve(new Response("fallback"));
+    assert.equal(new TextDecoder().decode(await state), "fallback");
+    assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("a parent still downloading the snapshot keeps the frame from downloading it again", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const origin = "https://example.com";
+    const parent = Object.assign(new EventTarget(), { postMessage() {} });
+    const frame = Object.assign(new EventTarget(), { parent, location: { origin, search: parentStartup } });
+    const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected frame download"); });
+    const request = t.mock.method(parent, "postMessage");
+    const state = loadStartupState(frame as unknown as Window, "current");
+    assert.deepEqual(request.mock.calls[0].arguments, [{ type: "terminal:state-request" }, "*"]);
+    frame.dispatchEvent(Object.assign(new Event("message"), {
+        source: parent, origin, data: { type: "terminal:state-loading", version: "current" },
+    }));
+    t.mock.timers.tick(60_000);
+    const buffer = new ArrayBuffer(1);
+    frame.dispatchEvent(Object.assign(new Event("message"), {
+        source: parent, origin, data: { type: "terminal:state", version: "current", buffer },
+    }));
+    assert.equal(await state, buffer);
+    assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("the scheduling API fragment leaves the parent snapshot transfer enabled", async (t) => {
+    const origin = "https://example.com";
+    const location = new URL(terminalEmbedSrc, origin);
+    assert.equal(location.pathname, "/terminal-embed");
+    assert.equal(location.hash, "#use-scheduling-api");
+    const parent = Object.assign(new EventTarget(), { postMessage() {} });
+    const frame = Object.assign(new EventTarget(), { parent, location });
+    const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected frame download"); });
+    const state = loadStartupState(frame as unknown as Window, "current");
+    const buffer = new ArrayBuffer(1);
+    frame.dispatchEvent(Object.assign(new Event("message"), {
+        source: parent, origin, data: { type: "terminal:state", version: "current", buffer },
+    }));
+    assert.equal(await state, buffer);
+    assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("iframe rejects a parent snapshot from a different asset version", async (t) => {
+    const origin = "https://example.com";
+    const parent = Object.assign(new EventTarget(), { postMessage() {} });
+    const frame = Object.assign(new EventTarget(), { parent, location: { origin, search: parentStartup } });
+    t.mock.method(globalThis, "fetch", async (url: string) => {
+        assert.ok(url.endsWith("?v=current"));
+        return url.includes("/count.json") ? Response.json(1) : new Response("current");
+    });
+
+    const state = loadStartupState(frame as unknown as Window, "current");
+    frame.dispatchEvent(Object.assign(new Event("message"), {
+        source: parent, origin, data: { type: "terminal:state", version: "old", buffer: new ArrayBuffer(0) },
+    }));
+    assert.equal(new TextDecoder().decode(await state), "current");
+});
+
+test("startup pack stays resident while other packs cycle through the cache", async (t) => {
+    const fetch = t.mock.method(globalThis, "fetch", async () => new Response("file"));
+    const load = createPackLoader("/packs/", "test-version");
+    const startup = load("startup-0.bin");
+    for (let i = 0; i < 4; i++) await load(`fs-${i}.bin`);
+    assert.equal(load("startup-0.bin"), startup);
+    assert.equal(fetch.mock.callCount(), 5);
+    assert.equal(fetch.mock.calls[0].arguments[0], "/packs/startup-0.bin?v=test-version");
+    await load("fs-0.bin");
+    assert.equal(fetch.mock.callCount(), 6);
+});
 
 test("terminal chunks retain every file without duplicating hot files", (t) => {
     const dir = mkdtempSync(join(tmpdir(), "terminal-packs-"));

@@ -7,7 +7,7 @@ const script = fs.readFileSync(path.resolve(__dirname, '../site/scripts/mingus-t
 const SRC = 'https://alexkan.xyz/mingus/sql?embed';
 
 // The figure in site/components/MingusEmbed.astro, with just what mingus-tabs.js reads
-function page(observed = false) {
+function page(observed = false, wide = false) {
   const listeners = {};
   const panel = (src, hidden) => ({
     dataset: src ? { src } : {}, hidden, frames: [],
@@ -25,8 +25,18 @@ function page(observed = false) {
   const tabs = [tab('mingus-panel-map', true), tab('mingus-panel-sql', false)];
   let intersection;
   let disconnected = 0;
-  const stage = { isConnected: true, closest: () => null, querySelector: figure.querySelector };
+  let mediaListener;
+  const media = {
+    matches: wide,
+    addEventListener(type, fn) { if (type === 'change') mediaListener = fn; },
+  };
+  const stage = {
+    isConnected: true,
+    closest: selector => selector === '.mingus-embed' ? figure : null,
+    querySelector: figure.querySelector,
+  };
   vm.runInContext(script, vm.createContext({
+    matchMedia: () => media,
     IntersectionObserver: class {
       constructor(fn) { intersection = value => fn([{ intersectionRatio: value ? 1 : 0 }], this); }
       observe(target) { assert.equal(target, stage); }
@@ -39,7 +49,8 @@ function page(observed = false) {
     },
   }));
   const fire = (type, target, extra = {}) => listeners[type].fn({ target, preventDefault() {}, ...extra });
-  return { listeners, fire, intersect: value => intersection(value), get disconnected() { return disconnected; }, map: { tab: tabs[0], panel: panels['mingus-panel-map'] }, sql: { tab: tabs[1], panel: panels['mingus-panel-sql'] } };
+  const resize = nextWide => { media.matches = nextWide; mediaListener?.(); };
+  return { listeners, fire, resize, intersect: value => intersection(value), get disconnected() { return disconnected; }, map: { tab: tabs[0], panel: panels['mingus-panel-map'] }, sql: { tab: tabs[1], panel: panels['mingus-panel-sql'] } };
 }
 
 test('the default map starts near the viewport and observes incoming pages', () => {
@@ -94,4 +105,30 @@ test('a click or arrow key with no hover first still creates the frame', () => {
   keyed.fire('keydown', keyed.map.tab, { key: 'ArrowRight' });
   assert.equal(keyed.sql.panel.frames.length, 1);
   assert.equal(keyed.sql.tab.attrs['aria-selected'], 'true');
+});
+
+test('wide viewports show both panels side by side and load both near the viewport', () => {
+  const p = page(true, true);
+  assert.equal(p.map.panel.hidden, false);
+  assert.equal(p.sql.panel.hidden, false);
+  assert.equal(p.map.panel.frames.length, 0);
+  assert.equal(p.sql.panel.frames.length, 0);
+  p.intersect(true);
+  assert.equal(p.map.panel.frames.length, 1);
+  assert.equal(p.sql.panel.frames.length, 1);
+  assert.equal(p.sql.panel.frames[0].src, SRC);
+});
+
+test('widening into side-by-side mode reveals and loads the SQL panel, and narrowing restores tabs', () => {
+  const p = page(true, false);
+  p.intersect(true);
+  assert.equal(p.map.panel.frames.length, 1);
+  assert.equal(p.sql.panel.frames.length, 0);
+  assert.equal(p.sql.panel.hidden, true);
+  p.resize(true);
+  assert.equal(p.sql.panel.hidden, false);
+  assert.equal(p.sql.panel.frames.length, 1);
+  p.resize(false);
+  assert.equal(p.map.panel.hidden, false);
+  assert.equal(p.sql.panel.hidden, true);
 });
