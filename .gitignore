@@ -1,4 +1,5 @@
 /target
+/tools/post-pdfs/target
 .vscode
 .DS_Store
 .env

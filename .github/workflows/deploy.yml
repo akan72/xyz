@@ -35,9 +35,52 @@ jobs:
 
       - run: cargo test --lib
 
+  # The Rust program that writes the posts' PDFs. Typst takes minutes to
+  # compile, so the finished program is cached under a hash of its source, and
+  # the jobs that build the site restore it. It is saved only if this job
+  # passes, so a cached one has already been linted and tested.
+  post-pdfs:
+    name: Post PDFs (fmt + clippy + tests + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/post-pdfs
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+
+      - name: Cache the finished program
+        id: program
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: post-pdfs-bin/post-pdfs
+          key: post-pdfs-${{ runner.os }}-${{ hashFiles('tools/post-pdfs/**') }}
+
+      # The source changed: reuse the compiled dependencies, if Cargo.lock and
+      # the Rust version didn't
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+        if: steps.program.outputs.cache-hit != 'true'
+        with:
+          workspaces: tools/post-pdfs
+
+      - name: Lint, test and build
+        if: steps.program.outputs.cache-hit != 'true'
+        run: |
+          cargo fmt --check
+          cargo clippy --release --locked --all-targets -- -D warnings
+          cargo test --release --locked
+          cargo build --release --locked
+          # Out of target/, which rust-cache clears of finished programs before
+          # the cache above is saved
+          install -D target/release/post-pdfs ../../post-pdfs-bin/post-pdfs
+
   site:
     name: Site (astro check + build + tests)
+    needs: post-pdfs
     runs-on: ubuntu-latest
+    env:
+      POST_PDFS_BIN: post-pdfs-bin/post-pdfs
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
@@ -50,6 +93,13 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+
+      - name: Restore the PDF program
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: post-pdfs-bin/post-pdfs
+          key: post-pdfs-${{ runner.os }}-${{ hashFiles('tools/post-pdfs/**') }}
+          fail-on-cache-miss: true
 
       - run: npm ci
 
@@ -71,6 +121,7 @@ jobs:
     needs: [rust, site]
     runs-on: ubuntu-latest
     env:
+      POST_PDFS_BIN: post-pdfs-bin/post-pdfs
       WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -87,6 +138,13 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+
+      - name: Restore the PDF program
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: post-pdfs-bin/post-pdfs
+          key: post-pdfs-${{ runner.os }}-${{ hashFiles('tools/post-pdfs/**') }}
+          fail-on-cache-miss: true
 
       - name: Install Worker tools
         run: |

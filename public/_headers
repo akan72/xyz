@@ -26,6 +26,11 @@
 /favicon.ico
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+# Posts' PDFs keep their URL when the post changes, so cache them only briefly.
+/writing/*.pdf
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  X-Content-Type-Options: nosniff
+
 # Commit patches are keyed by full git SHA and never change.
 /repo/xyz/*.patch
   Cache-Control: public, max-age=31536000, immutable

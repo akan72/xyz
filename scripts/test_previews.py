@@ -153,10 +153,10 @@ class WranglerConfigTests(unittest.TestCase):
         self.assertIn("/*", self.config["assets"]["run_worker_first"])
         self.assertEqual(self.config["assets"]["not_found_handling"], "404-page")
 
-    def test_terminal_downloads_do_not_invoke_the_worker(self):
+    def test_downloads_do_not_invoke_the_worker(self):
         self.assertCountEqual(
             self.config["assets"]["run_worker_first"],
-            ["/*", "!/_astro/*", "!/terminal-assets/*"],
+            ["/*", "!/_astro/*", "!/terminal-assets/*", "!/writing/*.pdf"],
         )
 
     def test_turns_on_preview_urls_but_not_production_on_workers_dev(self):
