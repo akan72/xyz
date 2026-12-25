@@ -5,7 +5,12 @@ cd "$(dirname "$0")"
 OUT=../public/terminal-assets
 WORK=$(mktemp -d)
 container=
+jobs=()
 cleanup() {
+    if (( ${#jobs[@]} )); then
+        kill "${jobs[@]}" 2>/dev/null || true
+        wait "${jobs[@]}" 2>/dev/null || true
+    fi
     if [[ -n "$container" ]]; then docker rm "$container" >/dev/null; fi
     rm -rf "$WORK"
 }
@@ -18,6 +23,8 @@ container=$(docker create --platform linux/386 --network none xyz-terminal)
 docker export "$container" -o "$WORK/rootfs.tar"
 tar -f "$WORK/rootfs.tar" --delete .dockerenv || true
 
+# The scan only reads the exported image, so it runs beside the conversion. The
+# script waits for it before anything reaches public/.
 docker run --rm --network none -v "$WORK/rootfs.tar:/rootfs.tar:ro" -v "$PWD/gitleaks.toml:/gitleaks.toml:ro" \
     --entrypoint sh "$GITLEAKS" -ec '
         mkdir /scan && tar -xf /rootfs.tar -C /scan
@@ -27,7 +34,9 @@ docker run --rm --network none -v "$WORK/rootfs.tar:/rootfs.tar:ro" -v "$PWD/git
         fi
         find /scan -type l -delete
         gitleaks dir --no-banner --redact=100 --max-archive-depth 2 --config /gitleaks.toml /scan
-    '
+    ' > "$WORK/scan.log" 2>&1 &
+scan=$!
+jobs+=("$scan")
 
 mkdir -p "$WORK/assets/flat"
 # Use the packers from the same upstream revision as the locked v86 runtime.
@@ -55,7 +64,30 @@ unzip -p "$WORK/symbols.zip" LICENSE > "$WORK/assets/nerd-fonts-license.txt"
 python3 subset-icons.py "$WORK/rootfs.tar" "$WORK/assets/SymbolsNerdFontMono-Regular.ttf"
 
 node build-state.mjs "$WORK/assets"
-node build-packs.mjs "$WORK/assets"
+
+# Record the packs and check the restored demo at once, each in its own VM.
+declare -A tasks
+for task in record layout slots; do
+    node build-packs.mjs "$WORK/assets" "$task" "$WORK/quiet" > "$WORK/$task.log" 2>&1 &
+    tasks[$task]=$!
+    jobs+=("$!")
+done
+tasks[scan]=$scan
+failed=0
+for task in scan record slots layout; do
+    # The other VMs have stopped, so the layout check can time the editors.
+    if [[ "$task" == layout ]]; then touch "$WORK/quiet"; fi
+    status=0
+    wait "${tasks[$task]}" || status=$?
+    echo "----- $task (exit $status, ${SECONDS}s) -----"
+    cat "$WORK/$task.log"
+    if (( status )); then failed=1; fi
+done
+jobs=()
+if (( failed )); then
+    echo "The secret scan, pack recording or demo checks failed" >&2
+    exit 1
+fi
 rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json"
 
 mkdir "$WORK/assets/state"
