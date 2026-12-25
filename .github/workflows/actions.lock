@@ -10,7 +10,7 @@ workflows:
         - 'actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b'
         - 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020'
         - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
-        - 'swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32'
+        - 'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0'
     '.github/workflows/pr-preview-cleanup.yml':
         - 'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5'
         - 'actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b'
@@ -46,8 +46,8 @@ dependencies:
         commit: 'sha1-043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
         owner_id: 44036562
         repo_id: 192625955
-    'swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32':
-        ref: 'master'
-        commit: 'sha1-e18b497796c12c097a38f9edb9d0641fb99eee32'
+    'swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0':
+        ref: 'v2.9.3'
+        commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         owner_id: 580492
         repo_id: 298565987

@@ -27,7 +27,9 @@ jobs:
       - name: Add WebAssembly target
         run: rustup target add wasm32-unknown-unknown
 
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      # Needs 2.9.2 or later: earlier versions delete most dependencies from the
+      # cache, because they expect the target/ layout Cargo used before
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - run: cargo fmt --all --check
 
@@ -60,7 +62,7 @@ jobs:
 
       # The source changed: reuse the compiled dependencies, if Cargo.lock and
       # the Rust version didn't
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.programs.outputs.cache-hit != 'true'
         with:
           workspaces: tools/site-files
@@ -133,7 +135,7 @@ jobs:
       - name: Add WebAssembly target
         run: rustup target add wasm32-unknown-unknown
 
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
