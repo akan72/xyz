@@ -100,7 +100,7 @@ jobs:
         id: terminal-packages
         run: |
           set -euo pipefail
-          hash="$(jq -ce '.packages["node_modules/v86", "node_modules/ghostty-web"].integrity // error("missing from package-lock.json")' package-lock.json | sha256sum | cut -d ' ' -f 1)"
+          hash="$(jq -ce '.packages["node_modules/v86", "node_modules/ghostty-web"] | .integrity // error("missing from package-lock.json")' package-lock.json | sha256sum | cut -d ' ' -f 1)"
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
 
       - name: Cache scanned terminal assets
