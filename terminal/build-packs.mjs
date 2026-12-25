@@ -4,8 +4,10 @@
 // packs/. Run after build-state.mjs, from the same saved machine as a visitor.
 // The task after the directory is "record" (writes the packs), "layout" or
 // "slots" (check the restored demo). Each restores its own copy of the machine,
-// so build.sh runs all three at once.
-import { mkdirSync, readFileSync } from "node:fs";
+// so build.sh runs all three at once. "layout" times how fast the editors quit,
+// so it holds that part until the file named after the task exists, which
+// build.sh creates once the other two are done with the CPU.
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { V86 } from "v86";
@@ -15,6 +17,7 @@ import { vmOptions } from "./vm-options.ts";
 
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
 const task = process.argv[3] ?? "record";
+const quietFile = process.argv[4];
 if (!["record", "layout", "slots"].includes(task)) throw new Error(`Unknown task ${task}`);
 const assertParked = (slots, label) => command(
     `(for slot in ${slots}; do test -d "$slot/ready" && read -r pid < "$slot"/session.*/pid && read -rA stat < /proc/$pid/stat && [[ $stat[3] = T ]] || exit 1; done) && printf '%s-%s\\n' ${label} preloaded`,
@@ -230,6 +233,7 @@ async function verifyLayout() {
         }
         console.log(`At ${cols} columns: tutorial ${left}, guide and shell ${right}.`);
     }
+    while (quietFile && !existsSync(quietFile)) await sleep(250);
     await verifyEditorQuit(guide, "test.md");
     await verifyEditorQuit(tutor, "the tutorial");
     await command(`tmux select-pane -t ${shell.id}`);

@@ -68,13 +68,15 @@ node build-state.mjs "$WORK/assets"
 # Record the packs and check the restored demo at once, each in its own VM.
 declare -A tasks
 for task in record layout slots; do
-    node build-packs.mjs "$WORK/assets" "$task" > "$WORK/$task.log" 2>&1 &
+    node build-packs.mjs "$WORK/assets" "$task" "$WORK/quiet" > "$WORK/$task.log" 2>&1 &
     tasks[$task]=$!
     jobs+=("$!")
 done
 tasks[scan]=$scan
 failed=0
-for task in scan record layout slots; do
+for task in scan record slots layout; do
+    # The other VMs have stopped, so the layout check can time the editors.
+    if [[ "$task" == layout ]]; then touch "$WORK/quiet"; fi
     status=0
     wait "${tasks[$task]}" || status=$?
     echo "----- $task (exit $status, ${SECONDS}s) -----"
