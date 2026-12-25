@@ -89,12 +89,15 @@ const order = [];
 let lastLoad = Date.now();
 // tmux's status bar redraws all the time. Wait for file loads to settle
 // and for the expected output, rather than waiting for the screen to go quiet.
+// Only recording needs the long wait, to catch every file a command loads. A
+// check is done soon after its expected output shows up.
 const settle = async (until) => {
     const sent = Date.now();
+    const wait = task === "record" || !until ? 6000 : 1500;
     while (Date.now() - sent < 3 * 60 * 1000) {
         await sleep(500);
         const quiet = Date.now() - Math.max(lastLoad, sent);
-        if (quiet > 6000 && (!until || until.test(screen()))) return;
+        if (quiet > wait && (!until || until.test(screen()))) return;
     }
     throw new Error(`Timed out waiting for ${until}. Recent console output: ${JSON.stringify(screen().slice(-500))}`);
 };
