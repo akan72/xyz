@@ -2,6 +2,9 @@
 // DEMO: records which files the VM reads when a visitor tries the shell,
 // Neovim and git, and packs each set into one download in
 // packs/. Run after build-state.mjs, from the same saved machine as a visitor.
+// The task after the directory is "record" (writes the packs), "layout" or
+// "slots" (check the restored demo). Each restores its own copy of the machine,
+// so build.sh runs all three at once.
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +14,8 @@ import { packFiles } from "./pack-files.mjs";
 import { vmOptions } from "./vm-options.ts";
 
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
+const task = process.argv[3] ?? "record";
+if (!["record", "layout", "slots"].includes(task)) throw new Error(`Unknown task ${task}`);
 const assertParked = (slots, label) => command(
     `(for slot in ${slots}; do test -d "$slot/ready" && read -r pid < "$slot"/session.*/pid && read -rA stat < /proc/$pid/stat && [[ $stat[3] = T ]] || exit 1; done) && printf '%s-%s\\n' ${label} preloaded`,
     new RegExp(`${label}-preloaded`),
@@ -135,13 +140,27 @@ emulator.add_listener("emulator-loaded", async () => {
         return load(sha256sum, fileSize);
     };
 
-    const packs = [];
-    for (const pack of PACKS) {
-        const start = order.length;
-        await pack.run();
-        packs.push({ name: pack.name, files: order.slice(start) });
+    if (task === "record") {
+        const packs = [];
+        for (const pack of PACKS) {
+            const start = order.length;
+            await pack.run();
+            packs.push({ name: pack.name, files: order.slice(start) });
+        }
+        console.log("Vimtutor opened the built-in tutorial with a fresh, isolated config on both launches.");
+        emulator.stop();
+        mkdirSync(dir + "packs");
+        packFiles(dir + "flat", dir + "packs", packs, JSON.parse(readFileSync(dir + "fs.json", "utf8")).fsroot);
+    } else {
+        // Both checks start from the redrawn startup screen, like a visitor.
+        await PACKS[0].run();
+        await (task === "layout" ? verifyLayout() : verifySlots());
+        emulator.stop();
     }
+    emulator.destroy();
+});
 
+async function verifyLayout() {
     // tmux itself is in the foreground of the shell pane during list-panes.
     const format = "#{pane_id}:#{pane_top}:#{pane_left}:#{pane_height}:#{pane_width}:#{pane_active}:#{?pane_active,,#{pane_current_command}}:#{pane_current_path}";
     // Put the pane rows on one line so tmux can't redraw shared prefixes
@@ -172,11 +191,6 @@ emulator.add_listener("emulator-loaded", async () => {
     await command('test "$LANG" = C.UTF-8 && test "$(git config user.email)" = demo@example.invalid && test "$(git config core.pager)" = cat && printf "guest-%s\\n" ok', /guest-ok/);
     await command('test "$(ls /sys/class/net)" = lo && printf "guest-%s\\n" offline', /guest-offline/);
     await command('nvim --headless "+lua assert(vim.g.colors_name == \'gruvbox\'); print(\'nvim-\' .. vim.g.colors_name)" +qa', /nvim-gruvbox/);
-    await command("until [[ -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'refill-%s\\n' ready", /refill-ready/);
-    await command("SHELL=/bin/sh nvim test.md", /Try the dotfiles/);
-    await command("\x1b:lua assert(vim.o.shell == '/bin/sh'); assert(not vim.v.servername:match('^/tmp/terminal%-nvim/')); vim.cmd('qa!')");
-    await command("test -d /tmp/terminal-nvim/1/ready && printf 'slot-%s\\n' preserved", /slot-preserved/);
-    console.log("Neovim honored the shell override without claiming the resident slot.");
     await command("test \"$(tmux show-options -gv status-interval)\" = 2 && [[ $(tmux show-options -gv status-right) == *powerline.sh* ]] && printf 'status-%s\\n' restored", /status-restored/);
     console.log("Demo restored in ~/dotfiles with Neovim's tutorial in the wider left pane, the wrapping guide without a file tree at the top right, and the focused shell below it. Git is clean; the guest has only loopback; Neovim loaded gruvbox.");
 
@@ -216,7 +230,14 @@ emulator.add_listener("emulator-loaded", async () => {
     await verifyEditorQuit(guide, "test.md");
     await verifyEditorQuit(tutor, "the tutorial");
     await command(`tmux select-pane -t ${shell.id}`);
-    console.log("Vimtutor opened the built-in tutorial with a fresh, isolated config on both launches.");
+}
+
+async function verifySlots() {
+    await command("until [[ -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'refill-%s\\n' ready", /refill-ready/);
+    await command("SHELL=/bin/sh nvim test.md", /Try the dotfiles/);
+    await command("\x1b:lua assert(vim.o.shell == '/bin/sh'); assert(not vim.v.servername:match('^/tmp/terminal%-nvim/')); vim.cmd('qa!')");
+    await command("test -d /tmp/terminal-nvim/1/ready && printf 'slot-%s\\n' preserved", /slot-preserved/);
+    console.log("Neovim honored the shell override without claiming the resident slot.");
     await command("tutor_slot=/tmp/vimtutor-preload-1; until [[ -d \"$tutor_slot/ready\" ]]; do sleep 1; done; printf 'slot-%s\\n' ready", /slot-ready/);
     await command("pane=$(tmux split-window -dP -F '#{pane_id}' -c \"$PWD\" 'exec vimtutor'); until tmux capture-pane -pt \"$pane\" | grep -q 'Welcome to the Neovim Tutorial'; do sleep 1; done; printf 'tutor-pane-%s\\n' attached", /tutor-pane-attached/);
     await command("pid=$(pgrep -f '^/usr/bin/nvim --headless --listen /tmp/vimtutor-preload-1/'); test -n \"$pid\" && test -d /tmp/vimtutor-preload-1/claimed && tmux kill-pane -t \"$pane\" && printf 'tutor-pane-%s\\n' closed", /tutor-pane-closed/);
@@ -229,14 +250,9 @@ emulator.add_listener("emulator-loaded", async () => {
     await command("until ! kill -0 \"$pid\" 2>/dev/null && [[ -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editor-slot-%s\\n' replenished", /editor-slot-replenished/);
     await nvim("test.md", "test.md", /Try the dotfiles/);
     console.log("Closing a resident Neovim pane stopped its headless editor and the replenished slot opened test.md.");
-    emulator.stop();
-
-    mkdirSync(dir + "packs");
-    packFiles(dir + "flat", dir + "packs", packs, JSON.parse(readFileSync(dir + "fs.json", "utf8")).fsroot);
-    emulator.destroy();
-});
+}
 
 setTimeout(() => {
-    console.error("Recording took over 15 minutes");
+    console.error(`The ${task} task took over 15 minutes`);
     process.exit(1);
 }, 15 * 60 * 1000).unref();
