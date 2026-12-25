@@ -22,7 +22,7 @@ typst-as-lib = "0.18"
 typst-assets = { version = "0.15", features = ["fonts"] }
 typst-layout = "0.15"
 typst-pdf = "0.15"
-ureq = "3"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 url = "2.5.9"
 
 # Only compile time matters: Typst is big, and every post still exports in a
