@@ -93,12 +93,22 @@ jobs:
           npm ci
           cargo install worker-build --version '^0.8' --locked
 
+      # The image takes about 15 minutes to build. Of package-lock.json, only the
+      # two packages it's built from belong in its cache key, so that updating any
+      # other dependency reuses the image.
+      - name: Read the terminal's package versions
+        id: terminal-packages
+        run: |
+          set -euo pipefail
+          hash="$(jq -ce '.packages["node_modules/v86", "node_modules/ghostty-web"] | .integrity // error("missing from package-lock.json")' package-lock.json | sha256sum | cut -d ' ' -f 1)"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
       - name: Cache scanned terminal assets
         id: terminal-assets
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: public/terminal-assets
-          key: terminal-assets-${{ hashFiles('terminal/**', 'package-lock.json') }}
+          key: terminal-assets-${{ hashFiles('terminal/**', '!terminal/README.md') }}-${{ steps.terminal-packages.outputs.hash }}
 
       - name: Build terminal image on cache miss
         if: steps.terminal-assets.outputs.cache-hit != 'true'
