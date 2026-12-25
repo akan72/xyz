@@ -1,5 +1,4 @@
 use link_preview::{SITE_HOST, WWW_HOST};
-use rand::Rng;
 use worker::*;
 
 mod link_preview;
@@ -16,7 +15,7 @@ const CIG_MAX: u32 = 9996;
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     // Route panics to stack trace via wrangler tail
-    console_error_panic_hook::set_once();
+    std::panic::set_hook(Box::new(|panic| console_error!("{panic}")));
 
     let url = req.url()?;
     let path = url.path();
@@ -49,7 +48,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
 
     // Replace base Cig with random one on button click (returns raw URL for preload)
     if path == "/image" {
-        let id = rand::thread_rng().gen_range(CIG_MIN..=CIG_MAX);
+        let id = CIG_MIN + (js_sys::Math::random() * f64::from(CIG_MAX)) as u32;
         return Response::ok(format!("/cig/{id}"));
     }
 

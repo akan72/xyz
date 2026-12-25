@@ -21,7 +21,6 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use chrono::{DateTime, Utc};
 use scraper::{ElementRef, Html, Node, Selector};
 use url::Url;
 
@@ -42,7 +41,8 @@ pub struct Page {
     description: String,
     /// The page's `<main>` as Markdown
     body: String,
-    lastmod: Option<DateTime<Utc>>,
+    /// When its source was last committed, as 2026-10-08T18:45:00+00:00
+    lastmod: Option<String>,
 }
 
 /// Writes every file, and returns how many pages there are.
@@ -114,7 +114,6 @@ fn sources(root: &Path, path: &str) -> Vec<String> {
     if let Some(slug) = path.strip_prefix("/writing/") {
         return vec![
             format!("site/content/writing/{slug}.md"),
-            format!("site/content/writing/{slug}.mdx"),
             "site/layouts/Post.astro".into(),
         ];
     }
@@ -130,12 +129,16 @@ fn sources(root: &Path, path: &str) -> Vec<String> {
 }
 
 /// Time of the last commit that touched any of these files or directories.
-fn last_commit(root: &Path, files: &[String]) -> Result<Option<DateTime<Utc>>> {
+fn last_commit(root: &Path, files: &[String]) -> Result<Option<String>> {
     if files.is_empty() {
         return Ok(None);
     }
     let git = |args: &[&str]| -> Result<String> {
-        let output = Command::new("git").args(args).current_dir(root).output()?;
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .env("TZ", "UTC0")
+            .output()?;
         ensure!(
             output.status.success(),
             "git: {}",
@@ -147,13 +150,15 @@ fn last_commit(root: &Path, files: &[String]) -> Result<Option<DateTime<Utc>>> {
         git(&["rev-parse", "--is-shallow-repository"])? != "true",
         "shallow git clone: sitemap dates would be wrong; fetch full history (actions/checkout `fetch-depth: 0`)"
     );
-    let mut args = vec!["log", "-1", "--format=%ct", "--"];
+    let mut args = vec![
+        "log",
+        "-1",
+        "--format=%cd",
+        "--date=format-local:%Y-%m-%dT%H:%M:%S+00:00",
+        "--",
+    ];
     args.extend(files.iter().map(String::as_str));
-    let timestamp = git(&args)?;
-    if timestamp.is_empty() {
-        return Ok(None);
-    }
-    Ok(DateTime::from_timestamp(timestamp.parse()?, 0))
+    Ok(Some(git(&args)?).filter(|date| !date.is_empty()))
 }
 
 /// Where a page's Markdown copy lives. Keep in sync with `markdown_path` in src/lib.rs.
@@ -273,7 +278,8 @@ fn body_markdown(doc: &mut Html, title: &str, url: &Url) -> Result<String> {
 fn page_markdown(page: &Page, site: &Url, standalone: bool) -> Result<String> {
     let updated = page
         .lastmod
-        .map(|at| format!(" (last updated {})", at.format("%Y-%m-%d")))
+        .as_ref()
+        .map(|at| format!(" (last updated {})", &at[..10]))
         .unwrap_or_default();
     let mut out = format!(
         "# {}\n\n> {}\n\nSource: {}{updated}",
@@ -356,15 +362,11 @@ fn sitemap_xml(pages: &[Page], external: &[String]) -> Result<String> {
     let mut out = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
     );
-    let pages = pages.iter().map(|page| (&page.url, page.lastmod));
+    let pages = pages.iter().map(|page| (&page.url, page.lastmod.as_ref()));
     for (url, lastmod) in pages.chain(external.iter().map(|url| (url, None))) {
         write!(out, "  <url>\n    <loc>{url}</loc>\n")?;
         if let Some(at) = lastmod {
-            writeln!(
-                out,
-                "    <lastmod>{}</lastmod>",
-                at.format("%Y-%m-%dT%H:%M:%S+00:00")
-            )?;
+            writeln!(out, "    <lastmod>{at}</lastmod>")?;
         }
         out.push_str("  </url>\n");
     }
@@ -423,7 +425,7 @@ mod tests {
             title: title.into(),
             description: description.into(),
             body: body.into(),
-            lastmod: lastmod.map(|at| at.parse().unwrap()),
+            lastmod: lastmod.map(str::to_owned),
         }
     }
 
@@ -435,7 +437,7 @@ mod tests {
                 "Ideology",
                 "Likes.",
                 "-   Vim",
-                Some("2026-09-01T12:30:00Z"),
+                Some("2026-09-01T12:30:00+00:00"),
             ),
         ]
     }

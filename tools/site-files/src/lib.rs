@@ -2,4 +2,5 @@
 
 pub mod agent_files;
 mod markdown;
+mod parallel;
 pub mod pdf;

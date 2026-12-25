@@ -2,6 +2,7 @@
 //! Durable Object that makes sure only one refresh runs at a time.
 
 mod alpaca;
+mod dates;
 mod prices;
 #[cfg(test)]
 mod tests;
@@ -14,12 +15,11 @@ use futures_util::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use url::Url;
 use vesta_display::CachedDisplay;
 use worker::{
     AbortController, Context, Delay, DurableObject, Env, Fetch, Headers, KvStore, Request,
-    RequestInit, RequestRedirect, Response, Result, ScheduleContext, ScheduledEvent, State,
-    console_log, console_warn, durable_object, event,
+    RequestInit, RequestRedirect, Response, Result, ScheduleContext, ScheduledEvent, State, Url,
+    console_error, console_log, console_warn, durable_object, event,
 };
 
 use alpaca::{Provider, Reply, RequestStatus};
@@ -287,7 +287,7 @@ impl Provider for Alpaca {
 
 #[event(start)]
 fn start() {
-    console_error_panic_hook::set_once();
+    std::panic::set_hook(Box::new(|panic| console_error!("{panic}")));
 }
 
 #[event(scheduled)]

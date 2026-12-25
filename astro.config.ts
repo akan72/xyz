@@ -1,5 +1,4 @@
 import { satteri } from "@astrojs/markdown-satteri";
-import mdx from "@astrojs/mdx";
 import { defineConfig } from "astro/config";
 import { defineHastPlugin } from "satteri";
 import siteFiles from "./site/integrations/site-files.ts";
@@ -43,7 +42,6 @@ export default defineConfig({
     },
     markdown: { processor: satteri({ hastPlugins: [externalLinksInNewTab, markdownImages] }) },
     integrations: [
-        mdx(),
         siteFiles(),
     ],
 });

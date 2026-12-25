@@ -4,7 +4,7 @@ import { render } from "astro:content";
 import Post from "../../layouts/Post.astro";
 import { getPosts, type Post as PostEntry } from "../../lib/writing.ts";
 
-// One page per post: site/content/writing/my-post.mdx -> /writing/my-post
+// One page per post: site/content/writing/my-post.md -> /writing/my-post
 export const getStaticPaths = (async () => {
     const posts = await getPosts();
     return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
