@@ -38,7 +38,9 @@ wrangler dev --local
 
 Use the local Worker rather than the Astro server to check the iframe's
 production security headers. CI caches the scanned files by terminal source
-and dependency lockfile and deploys them through Workers Static Assets.
+and the locked v86 and ghostty-web packages, and deploys them through Workers
+Static Assets. If the build starts to use another npm package, add it to that
+cache key in `.github/workflows/deploy.yml`.
 The guest filesystem ships in static chunks, with one copy of each file and
 separate chunks for the first interactive prompt and the most-used tools. The VM
 snapshot waits for the shell to accept a bracketed paste and run its first
