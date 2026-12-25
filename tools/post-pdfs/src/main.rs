@@ -35,7 +35,12 @@ fn main() -> Result<()> {
     let dist = fs::canonicalize(dist).with_context(|| format!("no build at {dist}"))?;
     let site = Url::parse(site)?;
 
-    let mut posts: Vec<PathBuf> = fs::read_dir(dist.join("writing"))?
+    let writing = dist.join("writing");
+    if !writing.exists() {
+        println!("no published posts, so no PDFs");
+        return Ok(());
+    }
+    let mut posts: Vec<PathBuf> = fs::read_dir(writing)?
         .map(|entry| entry.map(|e| e.path()))
         .collect::<Result<_, _>>()?;
     posts.retain(|path| path.extension().is_some_and(|ext| ext == "html"));
@@ -74,7 +79,7 @@ fn export(post: &Path, dist: &Path, site: &Url) -> Result<String> {
         .images
         .par_iter()
         .enumerate()
-        .map(|(i, src)| images::load(dist, src, i).with_context(|| format!("image {src}")))
+        .map(|(i, src)| images::load(dist, &url, src, i).with_context(|| format!("image {src}")))
         .collect::<Result<Vec<_>>>()?;
 
     let mut source = markup.prelude;
