@@ -54,6 +54,7 @@ The production producer is `xyz-vesta-refresh`; staging is
 names are `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY`; values never belong in Git.
 
 ```bash
+(cd workers/vesta && worker-build --release)
 npx wrangler@4.143.1 deploy --config workers/vesta/wrangler.toml --env ""
 npx wrangler@4.143.1 deploy
 
@@ -76,7 +77,7 @@ public display rights must be arranged separately with Alpaca.
 
 ## Small display contract
 
-`shared/vesta.ts` defines the six instruments and the private `vesta:display:v2`
+`shared/`, a Rust crate, defines the display and the private `vesta:display:v2`
 cache key. The cached value is either `{version: 2, mode: "market", fetchedAt,
 board}` or `{version: 2, mode: "demo", fetchedAt}`. Prices, previous closes,
 provider identifiers and market-session metadata never enter the website cache.
@@ -86,10 +87,12 @@ rendering. Other failures continue to retain the current display.
 
 The code follows one flow:
 
-- `workers/vesta/alpaca.ts`: fetch two authenticated batches and validate six quotes.
-- `shared/board.ts`: format those quotes to the same tiles as the CLI.
-- `workers/vesta/prices.ts`: enforce cooldown and publish a board or demo marker.
-- `workers/vesta/worker.ts`: Cloudflare entrypoints and compact private run records.
+- `workers/vesta/src/alpaca.rs`: fetch two authenticated batches and validate six quotes.
+- `shared/src/lib.rs`: format those quotes to the same tiles as the CLI.
+- `workers/vesta/src/prices.rs`: enforce cooldown and publish a board or demo marker.
+- `workers/vesta/src/lib.rs`: Cloudflare entrypoints and compact private run records.
+- `workers/vesta/entry.ts`: the private `VestaOperations` RPC, the one entrypoint
+  Rust Workers can't export themselves.
 - `src/vesta.rs`: read the display and render safe tile HTML into the page.
 
 The v2 key coexists with the previously deployed `vesta:latest:v1`; old data and
@@ -100,11 +103,11 @@ If v2 is absent or invalid, the site retains its CLI-generated sample.
 
 ## Validation and experiment record
 
-`node --test scripts/vesta-prices.test.ts` covers batching, normalization,
+`cargo test --workspace --lib` covers batching, normalization,
 freshness, duplicate prevention, failure retention and demo fallback. The checked-in
 `scripts/fixtures/vesta-board.json` was generated directly with the Vesta 0.2.0
 Python formatter's `format_for_board`: it includes sample prices and rounding
-boundaries. Both TypeScript formatter checks and Rust renderer checks consume it.
+boundaries. Both the formatter and renderer checks consume it.
 `cargo test --lib` verifies safe rendering and malformed-cache fallback.
 
 The refactor passed 12 focused TypeScript checks, 14 Rust checks, type checking

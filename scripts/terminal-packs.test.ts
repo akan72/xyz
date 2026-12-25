@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createPackLoader, loadStartupState, loadState, parentStartup, terminalEmbedSrc } from "../site/scripts/terminal-assets.ts";
-import { packFiles } from "../terminal/pack-files.mjs";
+import { packFiles } from "../terminal/pack-files.ts";
 
 test("snapshot fetches use one version, omit credentials and preserve slice order", async (t) => {
     const controller = new AbortController();

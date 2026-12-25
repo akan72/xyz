@@ -1,17 +1,10 @@
 ---
 // Set up the page transition before the renderer is loaded.
-// public/assets/subway-vis.js's header comment documents the whole figure.
+// site/scripts/subway-vis.ts's header comment documents the whole figure.
+import { stripTypes } from "../lib/strip-types.ts";
+import source from "../scripts/subway-transition.ts?raw";
 ---
 <link rel="preconnect" href="https://istheldown.com">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script is:inline>
-    // Register before the first paint; defer WebGL work until the page fade is over.
-    window.__pageTransitionFinished = new Promise(function (resolve) {
-        if (!('onpagereveal' in window)) { resolve(); return; }
-        window.addEventListener('pagereveal', function (event) {
-            if (event.viewTransition) event.viewTransition.finished.then(resolve, resolve);
-            else resolve();
-        }, { once: true });
-    });
-</script>
+<script is:inline set:html={stripTypes(source)} />
 <script is:inline src="/assets/subway-vis.js" defer></script>

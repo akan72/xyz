@@ -1,0 +1,23 @@
+[package]
+name = "xyz-vesta-refresh"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["alloc"] }
+chrono-tz = { version = "0.10", default-features = false }
+console_error_panic_hook = "0.1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde-wasm-bindgen = "0.6"
+serde_json = "1"
+url = "2"
+vesta-display = { path = "../../shared" }
+worker = "0.8"
+
+[dev-dependencies]
+futures-executor = "0.3"

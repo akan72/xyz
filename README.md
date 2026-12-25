@@ -30,26 +30,31 @@ serves the HTML/images from the edge; an
     `site/pages/writing/[slug].astro` with `site/layouts/Post.astro`.
   - `site/content/case-studies/` — one Markdown file per case study, listed
     under "Case Studies" on `/writing`.
-  - `site/scripts/page-navigation.js` — changes pages without a reload: the
+  - `site/scripts/page-navigation.ts` — changes pages without a reload: the
     header stays put and the outgoing page fades out. Used instead of Astro's
     `<ClientRouter />`, which measured 75-360 ms slower per page change and
     blocks clicks during the fade
     ([#35](https://github.com/akan72/xyz/pull/35)). `<main>` sits in a
     `.page-shell` that `site/layouts/Page.astro` renders: the script used to
     add it by moving `<main>`, which reloaded the mingus iframe on every visit.
-  - `site/scripts/screensaver.js` — idle screensaver: the
+  - `site/scripts/screensaver.ts` — idle screensaver: the
     `public/assets/xyz-logo/` mark bounces around after 5s without input. Set
     `ENABLED = false` at the top of the file to turn it off.
-  - `site/integrations/agent-files.ts` — after the pages build, writes the
-    files AI crawlers and agents read: a Markdown copy of each page
-    (`/projects.md`, `/index.md`), `llms.txt`, `llms-full.txt`, `sitemap.xml`
-    (each page dated by its last git commit, plus `/mingus/`, which the
-    mingus Worker serves) and `_headers`.
+  - `site/integrations/site-files.ts` — after the pages build, runs
+    `tools/site-files/` on them.
+- `tools/site-files/` — a Rust program that writes the files made from the
+  built pages: a Markdown copy of each one (`/projects.md`, `/index.md`),
+  `llms.txt`, `llms-full.txt`, `sitemap.xml` (each page dated by its last git
+  commit, plus `/mingus/`, which the mingus Worker serves), `_headers`, and
+  each post's PDF. `verify-endpoints`, beside it, checks a running Worker.
 - `public/` — images, `favicon.ico`, `robots.txt`, `_redirects` (old URLs,
   like `/ideology` → `/writing/gm`), `_headers` (HSTS, and a year's
-  `immutable` cache for the hashed bundles in `/_astro/`), the projects figure's script
-  (`assets/subway-vis.js`) and other static files, copied into `dist/`
-  unchanged.
+  `immutable` cache for the hashed bundles in `/_astro/`), and other static
+  files, copied into `dist/` unchanged.
+- `site/scripts/` — the browser scripts, in TypeScript. Astro bundles them, except
+  three it can't: `theme.ts` and `subway-transition.ts` run inline before the
+  page paints, and `subway-vis.ts` keeps its URL, `/assets/subway-vis.js`.
+  `site/lib/strip-types.ts` turns those into JavaScript.
 - `docs/screensaver/` — design log for the screensaver: screenshots and
   recordings from each iteration. Not deployed.
 - `src/lib.rs` — the Worker code. Redirects `www.alexkan.xyz` to the bare
@@ -58,6 +63,8 @@ serves the HTML/images from the edge; an
   `GET /cig/{id}` (R2 fetch + stream), adds link-preview tags to pages, and
   serves a page's Markdown copy to requests sent with
   `Accept: text/markdown`. Unmatched paths get `404.html`.
+- `workers/vesta/` — the Rust Worker that fetches prices for the Vesta board on
+  a schedule. `shared/` is the display it publishes and `src/vesta.rs` reads.
 - `src/link_preview.rs` — adds Open Graph / Twitter tags to every HTML page,
   with `https://alexkan.xyz` URLs in production (previews keep their own host).
 - `astro.config.ts` — Astro's settings: `site/` in, `dist/` out, one
@@ -72,7 +79,7 @@ serves the HTML/images from the edge; an
 
 Add an `.astro` file to `site/pages/` that wraps its content in the shared
 layout, and add it to the header in `site/components/SiteHeader.astro` and
-the `routes` in `site/scripts/page-navigation.js`:
+the `routes` in `site/scripts/page-navigation.ts`:
 
     ---
     import Page from "../layouts/Page.astro";
@@ -114,7 +121,7 @@ sentence or two about it as the body:
 `media: subway-vis` puts the live istheldown figure under the description.
 `media: mingus-3d` frames the mingus map, with a second tab that frames its SQL
 playground (`site/components/MingusEmbed.astro`). Both share one square box.
-`site/scripts/mingus-tabs.js` adds the SQL frame, still hidden, when the tab is
+`site/scripts/mingus-tabs.ts` adds the SQL frame, still hidden, when the tab is
 first hovered or focused, so DuckDB starts before the click. It never loads with
 the page, since DuckDB and the tables are about 14 MB. The frame points at
 `/mingus/sql`, not `sql.html`, which redirects there.
@@ -157,13 +164,13 @@ and the build leaves it out entirely. Published posts are listed on
 "Writing" and a sitemap entry, like every page.
 
 Each post has an "Export as PDF" link. The build typesets the post to
-`/writing/my-post.pdf` with [Typst](https://typst.app/) (`tools/post-pdfs/`, a
+`/writing/my-post.pdf` with [Typst](https://typst.app/) (`tools/site-files/src/pdf/`, a
 Rust program with its own `Cargo.lock`; `template.typ` is the look). PDFs are
 only ever made at build time, so no request can start one, and they are served
 as static assets without invoking the Worker (`run_worker_first` in
 `wrangler.toml`). The first build compiles Typst, which takes several minutes;
 later ones reuse it, and CI caches the finished program. HTML the program can't typeset, like an interactive
-figure, fails the build: teach `tools/post-pdfs/src/markup.rs` about it.
+figure, fails the build: teach `tools/site-files/src/pdf/markup.rs` about it.
 Animated images show their last frame. `npm run dev` doesn't make PDFs, so the
 link is a 404 there.
 
@@ -212,14 +219,14 @@ actual local Worker (after `npm run build`):
 wrangler r2 object put cigawrette-packs/cig-collection/1.jpg --file public/assets/cig.jpg --local
 wrangler dev --local
 # In another terminal:
-node scripts/verify-endpoints.ts http://127.0.0.1:8787 --cig-id=1
+cargo run --release --manifest-path tools/site-files/Cargo.toml --bin verify-endpoints -- http://127.0.0.1:8787 --cig-id=1
 ```
 
 CI runs these HTTP checks without Cloudflare credentials before deployment.
 After deployment, build `dist/` from the deployed commit and run:
 
 ```sh
-node scripts/verify-endpoints.ts https://alexkan.xyz --cig-id=1
+cargo run --release --manifest-path tools/site-files/Cargo.toml --bin verify-endpoints -- https://alexkan.xyz --cig-id=1
 curl -sS -L -i -H 'Accept: text/markdown' https://alexkan.xyz/__ora-404-probe-1kjbbxuq
 ```
 

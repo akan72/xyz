@@ -1,0 +1,13 @@
+[package]
+name = "vesta-display"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# What the price Worker (workers/vesta) publishes and the site's Worker shows.
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"

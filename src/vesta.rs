@@ -1,44 +1,9 @@
 //! Private KV reads and server-side board rendering; no public price API.
-use serde::Deserialize;
+use vesta_display::{valid_board, CachedDisplay, DISPLAY_KEY};
 use worker::*;
-
-const KEY: &str = "vesta:display:v2";
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct MarketDisplay {
-    version: u8,
-    fetched_at: u64,
-    board: Vec<Vec<u8>>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DemoDisplay {
-    version: u8,
-    fetched_at: u64,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "mode", rename_all = "lowercase")]
-enum CachedDisplay {
-    Market(MarketDisplay),
-    Demo(DemoDisplay),
-}
 
 fn valid_timestamp(version: u8, fetched_at: u64, now: u64) -> bool {
     version == 2 && fetched_at > 0 && fetched_at <= now + 60
-}
-
-fn valid_board(board: &[Vec<u8>]) -> bool {
-    board.len() == 6
-        && board.iter().all(|row| {
-            row.len() == 22
-                && matches!(row[21], 63 | 66 | 70)
-                && row[..21]
-                    .iter()
-                    .all(|code| matches!(code, 0..=36 | 40 | 44 | 46 | 54..=56))
-        })
 }
 
 const BOARD_START: &str = "<!--vesta-board:start-->";
@@ -147,7 +112,7 @@ pub async fn render(html: String, env: &Env) -> String {
     let Ok(kv) = env.kv("VESTA_PRICES") else {
         return html;
     };
-    let Ok(Some(text)) = kv.get(KEY).text().await else {
+    let Ok(Some(text)) = kv.get(DISPLAY_KEY).text().await else {
         return html;
     };
     render_cached(&html, &text, Date::now().as_millis() / 1000).unwrap_or(html)

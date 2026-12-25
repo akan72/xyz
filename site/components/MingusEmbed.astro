@@ -2,13 +2,13 @@
 // The live mingus taste map and SQL playground on /projects. On wide screens
 // both sit side by side; on narrower viewports they share one tabbed box so
 // neither iframe is squeezed. ?embed shows only the map (or only the editor)
-// and posts input to this page, which site/scripts/screensaver.js counts as
+// and posts input to this page, which site/scripts/screensaver.ts counts as
 // activity. mingus is its own Worker, routed only at alexkan.xyz/mingus in
 // production (see its wrangler.toml). The absolute URL keeps PR previews and
 // `wrangler dev` from framing this site's own 404 page instead.
 //
 // Frames start only when the stage nears the viewport (via
-// site/scripts/mingus-tabs.js): both frames in side-by-side mode, or the map
+// site/scripts/mingus-tabs.ts): both frames in side-by-side mode, or the map
 // alone in tabbed mode where the SQL frame (~14 MB for DuckDB-Wasm and the
 // tables) waits until its tab is hovered, focused or selected. It points at
 // sql, not sql.html, which Cloudflare redirects to sql.

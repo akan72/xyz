@@ -31,41 +31,42 @@ jobs:
 
       - run: cargo fmt --all --check
 
-      - run: cargo check --lib --target wasm32-unknown-unknown
+      - run: cargo check --workspace --lib --target wasm32-unknown-unknown
 
-      - run: cargo test --lib
+      - run: cargo test --workspace --lib
 
-  # The Rust program that writes the posts' PDFs. Typst takes minutes to
-  # compile, so the finished program is cached under a hash of its source, and
-  # the jobs that build the site restore it. It is saved only if this job
-  # passes, so a cached one has already been linted and tested.
-  post-pdfs:
-    name: Post PDFs (fmt + clippy + tests + build)
+  # The Rust programs that finish a build of the site (Markdown copies, sitemap,
+  # PDFs) and check it over HTTP. Typst takes minutes to compile, so the finished
+  # programs are cached under a hash of their source, and the jobs that build the
+  # site restore them. They are saved only if this job
+  # passes, so cached ones have already been linted and tested.
+  site-files:
+    name: Site tools (fmt + clippy + tests + build)
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: tools/post-pdfs
+        working-directory: tools/site-files
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           persist-credentials: false
 
-      - name: Cache the finished program
-        id: program
+      - name: Cache the finished programs
+        id: programs
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
-          path: post-pdfs-bin/post-pdfs
-          key: post-pdfs-${{ runner.os }}-${{ hashFiles('tools/post-pdfs/**') }}
+          path: site-files-bin
+          key: site-files-${{ runner.os }}-${{ hashFiles('tools/site-files/**') }}
 
       # The source changed: reuse the compiled dependencies, if Cargo.lock and
       # the Rust version didn't
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
-        if: steps.program.outputs.cache-hit != 'true'
+        if: steps.programs.outputs.cache-hit != 'true'
         with:
-          workspaces: tools/post-pdfs
+          workspaces: tools/site-files
 
       - name: Lint, test and build
-        if: steps.program.outputs.cache-hit != 'true'
+        if: steps.programs.outputs.cache-hit != 'true'
         run: |
           cargo fmt --check
           cargo clippy --release --locked --all-targets -- -D warnings
@@ -73,14 +74,14 @@ jobs:
           cargo build --release --locked
           # Out of target/, which rust-cache clears of finished programs before
           # the cache above is saved
-          install -D target/release/post-pdfs ../../post-pdfs-bin/post-pdfs
+          install -D target/release/site-files target/release/verify-endpoints -t ../../site-files-bin
 
   site:
     name: Site (astro check + build + tests)
-    needs: post-pdfs
+    needs: site-files
     runs-on: ubuntu-latest
     env:
-      POST_PDFS_BIN: post-pdfs-bin/post-pdfs
+      SITE_FILES_BIN: site-files-bin/site-files
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
@@ -94,11 +95,11 @@ jobs:
           node-version: '22'
           cache: npm
 
-      - name: Restore the PDF program
+      - name: Restore the site tools
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
-          path: post-pdfs-bin/post-pdfs
-          key: post-pdfs-${{ runner.os }}-${{ hashFiles('tools/post-pdfs/**') }}
+          path: site-files-bin
+          key: site-files-${{ runner.os }}-${{ hashFiles('tools/site-files/**') }}
           fail-on-cache-miss: true
 
       - run: npm ci
@@ -121,7 +122,7 @@ jobs:
     needs: [rust, site]
     runs-on: ubuntu-latest
     env:
-      POST_PDFS_BIN: post-pdfs-bin/post-pdfs
+      SITE_FILES_BIN: site-files-bin/site-files
       WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -139,11 +140,11 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Restore the PDF program
+      - name: Restore the site tools
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
-          path: post-pdfs-bin/post-pdfs
-          key: post-pdfs-${{ runner.os }}-${{ hashFiles('tools/post-pdfs/**') }}
+          path: site-files-bin
+          key: site-files-${{ runner.os }}-${{ hashFiles('tools/site-files/**') }}
           fail-on-cache-miss: true
 
       - name: Install Worker tools
@@ -169,6 +170,8 @@ jobs:
         run: |
           set -euo pipefail
           worker-build --release
+          (cd workers/vesta && worker-build --release)
+          npx --no wrangler deploy --dry-run --config workers/vesta/wrangler.toml --env ""
           npm run build
           npx --no wrangler r2 object put cigawrette-packs/cig-collection/1.jpg --file public/assets/cig.jpg --local
           npx --no wrangler dev --local --ip 127.0.0.1 --port 8787 --show-interactive-dev-session=false > /tmp/xyz-dev.log 2>&1 &
@@ -186,7 +189,7 @@ jobs:
             cat /tmp/xyz-dev.log
             exit 1
           fi
-          node scripts/verify-endpoints.ts http://127.0.0.1:8787 --cig-id=1
+          site-files-bin/verify-endpoints http://127.0.0.1:8787 --cig-id=1
 
       # The deploy job ships this build, the one the checks above ran against,
       # so it never builds and no dependency code runs next to the token.
@@ -197,6 +200,7 @@ jobs:
           path: |
             dist/
             build/
+            workers/vesta/build/
           if-no-files-found: error
           # A dotfile from public/ (.well-known/, .assetsignore) must still ship.
           include-hidden-files: true
@@ -237,19 +241,20 @@ jobs:
       - name: Install wrangler
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      # The artifact goes to its own directory and only dist/ and build/ come
-      # out of it, so a tampered artifact can't overwrite node_modules (the
-      # wrangler that gets the token), wrangler.toml or the scripts.
+      # The artifact goes to its own directory and only dist/ and the two
+      # build/ directories come out of it, so a tampered artifact can't
+      # overwrite node_modules (the wrangler that gets the token),
+      # wrangler.toml or the scripts.
       - name: Download the built Worker
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: worker
           path: ${{ runner.temp }}/worker
 
-      - name: Take dist/ and build/ from the artifact
+      - name: Take dist/ and the Workers from the artifact
         run: |
           set -eu
-          for d in dist build; do
+          for d in dist build workers/vesta/build; do
             if [ -L "$RUNNER_TEMP/worker/$d" ] || [ ! -d "$RUNNER_TEMP/worker/$d" ]; then
               echo "::error::the artifact has no $d/ directory" >&2
               exit 1

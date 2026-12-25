@@ -1,5 +1,5 @@
 // The repo figure on /projects (site/components/RepoFigure.astro). Every page
-// loads this, so it also runs when page-navigation.js brings a page in
+// loads this, so it also runs when page-navigation.ts brings a page in
 // without a reload; the libraries and the history download only on a page
 // that has the figure.
 import type { FileDiff, File as FileView } from "@pierre/diffs";

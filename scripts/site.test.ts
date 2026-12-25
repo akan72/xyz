@@ -4,11 +4,12 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, test } from "node:test";
 import { parse } from "node-html-parser";
 import { markdownToHtml } from "satteri";
-import { markdownPath } from "../site/integrations/agent-files.ts";
 import { lastUpdated } from "../site/lib/last-updated.ts";
 import { markdownImages } from "../site/lib/markdown-images.ts";
 
 const SITE_URL = "https://alexkan.xyz";
+// Where a page's Markdown copy lives, as in tools/site-files
+const markdownPath = (path: string) => (path.endsWith("/") ? `${path}index.md` : `${path}.md`);
 const pagePath = (file: string) => (file === "index.html" ? "/" : "/" + file.replace(/\.html$/, ""));
 const frontmatter = (file: string) => readFileSync(file, "utf8").split(/^---$/m)[1] ?? "";
 
@@ -139,7 +140,7 @@ describe("every page", () => {
         test(`${file} sets the theme before paint, inlines its CSS, and shares the header`, () => {
             const page = doc(file);
             const head = page.querySelector("head")!;
-            // theme.js is the first script, inline and blocking
+            // theme.ts is the first script, inline and blocking
             const first = head.querySelector("script")!;
             assert.ok(!first.getAttribute("src") && !first.getAttribute("type") && first.text.includes("data-theme-toggle"));
             // Astro inlines the CSS: no stylesheet requests
