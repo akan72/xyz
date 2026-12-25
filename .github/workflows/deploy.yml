@@ -31,9 +31,9 @@ jobs:
 
       - run: cargo fmt --all --check
 
-      - run: cargo check --lib --target wasm32-unknown-unknown
+      - run: cargo check --workspace --lib --target wasm32-unknown-unknown
 
-      - run: cargo test --lib
+      - run: cargo test --workspace --lib
 
   # The Rust programs that finish a build of the site (Markdown copies, sitemap,
   # PDFs) and check it over HTTP. Typst takes minutes to compile, so the finished
@@ -170,6 +170,8 @@ jobs:
         run: |
           set -euo pipefail
           worker-build --release
+          (cd workers/vesta && worker-build --release)
+          npx --no wrangler deploy --dry-run --config workers/vesta/wrangler.toml --env ""
           npm run build
           npx --no wrangler r2 object put cigawrette-packs/cig-collection/1.jpg --file public/assets/cig.jpg --local
           npx --no wrangler dev --local --ip 127.0.0.1 --port 8787 --show-interactive-dev-session=false > /tmp/xyz-dev.log 2>&1 &
@@ -198,6 +200,7 @@ jobs:
           path: |
             dist/
             build/
+            workers/vesta/build/
           if-no-files-found: error
           # A dotfile from public/ (.well-known/, .assetsignore) must still ship.
           include-hidden-files: true
@@ -238,19 +241,20 @@ jobs:
       - name: Install wrangler
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      # The artifact goes to its own directory and only dist/ and build/ come
-      # out of it, so a tampered artifact can't overwrite node_modules (the
-      # wrangler that gets the token), wrangler.toml or the scripts.
+      # The artifact goes to its own directory and only dist/ and the two
+      # build/ directories come out of it, so a tampered artifact can't
+      # overwrite node_modules (the wrangler that gets the token),
+      # wrangler.toml or the scripts.
       - name: Download the built Worker
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: worker
           path: ${{ runner.temp }}/worker
 
-      - name: Take dist/ and build/ from the artifact
+      - name: Take dist/ and the Workers from the artifact
         run: |
           set -eu
-          for d in dist build; do
+          for d in dist build workers/vesta/build; do
             if [ -L "$RUNNER_TEMP/worker/$d" ] || [ ! -d "$RUNNER_TEMP/worker/$d" ]; then
               echo "::error::the artifact has no $d/ directory" >&2
               exit 1

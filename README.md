@@ -63,6 +63,8 @@ serves the HTML/images from the edge; an
   `GET /cig/{id}` (R2 fetch + stream), adds link-preview tags to pages, and
   serves a page's Markdown copy to requests sent with
   `Accept: text/markdown`. Unmatched paths get `404.html`.
+- `workers/vesta/` — the Rust Worker that fetches prices for the Vesta board on
+  a schedule. `shared/` is the display it publishes and `src/vesta.rs` reads.
 - `src/link_preview.rs` — adds Open Graph / Twitter tags to every HTML page,
   with `https://alexkan.xyz` URLs in production (previews keep their own host).
 - `astro.config.ts` — Astro's settings: `site/` in, `dist/` out, one
