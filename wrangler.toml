@@ -32,7 +32,7 @@ id = "1434bc71e28a4c5b90e15f6a57a1078c"
 # worker-build compiles the Worker. Needs `npm ci` first. worker-build 0.9
 # requires the worker 0.9 crate, so it stays on 0.8 to match Cargo.toml.
 command = "npm run build && (command -v worker-build >/dev/null 2>&1 || cargo install worker-build --version '^0.8' --locked) && worker-build --release"
-watch_dir = ["src", "public", "site"]
+watch_dir = ["src", "shared/src", "public", "site", "tools/site-files/src"]
 
 [assets]
 # Built by Astro from site/ and public/ (see [build])

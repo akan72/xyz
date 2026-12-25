@@ -2080,6 +2080,7 @@ dependencies = [
  "anyhow",
  "ego-tree",
  "image",
+ "percent-encoding",
  "scraper",
  "typst",
  "typst-assets",
