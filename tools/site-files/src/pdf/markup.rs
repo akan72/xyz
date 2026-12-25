@@ -147,7 +147,9 @@ impl Converter<'_> {
             "figcaption" => format!("\n#emph[{}]\n", self.children(el)?),
             "article" | "section" | "div" | "figure" | "span" | "time" => self.children(el)?,
             other => {
-                bail!("no PDF version of <{other}>: teach tools/post-pdfs/src/markup.rs about it")
+                bail!(
+                    "no PDF version of <{other}>: teach tools/site-files/src/pdf/markup.rs about it"
+                )
             }
         })
     }

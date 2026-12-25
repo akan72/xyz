@@ -40,11 +40,13 @@ serves the HTML/images from the edge; an
   - `site/scripts/screensaver.ts` — idle screensaver: the
     `public/assets/xyz-logo/` mark bounces around after 5s without input. Set
     `ENABLED = false` at the top of the file to turn it off.
-  - `site/integrations/agent-files.ts` — after the pages build, writes the
-    files AI crawlers and agents read: a Markdown copy of each page
-    (`/projects.md`, `/index.md`), `llms.txt`, `llms-full.txt`, `sitemap.xml`
-    (each page dated by its last git commit, plus `/mingus/`, which the
-    mingus Worker serves) and `_headers`.
+  - `site/integrations/site-files.ts` — after the pages build, runs
+    `tools/site-files/` on them.
+- `tools/site-files/` — a Rust program that writes the files made from the
+  built pages: a Markdown copy of each one (`/projects.md`, `/index.md`),
+  `llms.txt`, `llms-full.txt`, `sitemap.xml` (each page dated by its last git
+  commit, plus `/mingus/`, which the mingus Worker serves), `_headers`, and
+  each post's PDF. `verify-endpoints`, beside it, checks a running Worker.
 - `public/` — images, `favicon.ico`, `robots.txt`, `_redirects` (old URLs,
   like `/ideology` → `/writing/gm`), `_headers` (HSTS, and a year's
   `immutable` cache for the hashed bundles in `/_astro/`), and other static
@@ -160,13 +162,13 @@ and the build leaves it out entirely. Published posts are listed on
 "Writing" and a sitemap entry, like every page.
 
 Each post has an "Export as PDF" link. The build typesets the post to
-`/writing/my-post.pdf` with [Typst](https://typst.app/) (`tools/post-pdfs/`, a
+`/writing/my-post.pdf` with [Typst](https://typst.app/) (`tools/site-files/src/pdf/`, a
 Rust program with its own `Cargo.lock`; `template.typ` is the look). PDFs are
 only ever made at build time, so no request can start one, and they are served
 as static assets without invoking the Worker (`run_worker_first` in
 `wrangler.toml`). The first build compiles Typst, which takes several minutes;
 later ones reuse it, and CI caches the finished program. HTML the program can't typeset, like an interactive
-figure, fails the build: teach `tools/post-pdfs/src/markup.rs` about it.
+figure, fails the build: teach `tools/site-files/src/pdf/markup.rs` about it.
 Animated images show their last frame. `npm run dev` doesn't make PDFs, so the
 link is a 404 there.
 
@@ -215,14 +217,14 @@ actual local Worker (after `npm run build`):
 wrangler r2 object put cigawrette-packs/cig-collection/1.jpg --file public/assets/cig.jpg --local
 wrangler dev --local
 # In another terminal:
-node scripts/verify-endpoints.ts http://127.0.0.1:8787 --cig-id=1
+cargo run --release --manifest-path tools/site-files/Cargo.toml --bin verify-endpoints -- http://127.0.0.1:8787 --cig-id=1
 ```
 
 CI runs these HTTP checks without Cloudflare credentials before deployment.
 After deployment, build `dist/` from the deployed commit and run:
 
 ```sh
-node scripts/verify-endpoints.ts https://alexkan.xyz --cig-id=1
+cargo run --release --manifest-path tools/site-files/Cargo.toml --bin verify-endpoints -- https://alexkan.xyz --cig-id=1
 curl -sS -L -i -H 'Accept: text/markdown' https://alexkan.xyz/__ora-404-probe-1kjbbxuq
 ```
 

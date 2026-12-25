@@ -42,7 +42,7 @@ const jsonLd = {
             <time datetime={datePublished}>{datePublished}</time>
             {draft && <strong> · Draft (shown in dev only)</strong>}
         </p>
-        {/* Written after the build by site/integrations/post-pdfs.ts, so not in `npm run dev` */}
+        {/* Written after the build by site/integrations/site-files.ts, so not in `npm run dev` */}
         <p class="export"><a class="button" href={`/writing/${post.id}.pdf`} download>Export as PDF</a></p>
         <PostContents headings={headings} />
         <slot />

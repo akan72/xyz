@@ -203,7 +203,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("r2 object put cigawrette-packs/cig-collection/1.jpg", endpoints)
         self.assertIn("--file public/assets/cig.jpg --local", endpoints)
         self.assertIn("dev --local --ip 127.0.0.1", endpoints)
-        self.assertIn("node scripts/verify-endpoints.ts http://127.0.0.1:8787 --cig-id=1", endpoints)
+        self.assertIn("site-files-bin/verify-endpoints http://127.0.0.1:8787 --cig-id=1", endpoints)
 
     def test_give_the_cloudflare_secrets_only_to_the_deploy_and_delete_steps(self):
         for path, allowed in [(DEPLOY, ["Deploy to production", "Deploy PR preview"]), (CLEANUP, ["Delete preview"])]:

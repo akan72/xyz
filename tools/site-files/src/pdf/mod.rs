@@ -1,8 +1,5 @@
 //! Writes a PDF beside each built post: dist/writing/my-post.html ->
-//! dist/writing/my-post.pdf. `npm run build` runs it after Astro
-//! (site/integrations/post-pdfs.ts):
-//!
-//!     cargo run --release -- <dist> <site URL>
+//! dist/writing/my-post.pdf, which its "Export as PDF" link downloads.
 //!
 //! It reads the post's finished HTML, so Markdown and MDX both work, and
 //! typesets it with Typst (template.typ is the look). HTML it can't typeset,
@@ -16,25 +13,17 @@ use std::{
     fs::{self, OpenOptions},
     io::Write as _,
     path::{Path, PathBuf},
-    time::Instant,
 };
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow};
 use rayon::prelude::*;
 use typst_as_lib::TypstEngine;
 use typst_layout::PagedDocument;
 use typst_pdf::PdfOptions;
 use url::Url;
 
-fn main() -> Result<()> {
-    let started = Instant::now();
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    let [dist, site] = args.as_slice() else {
-        bail!("usage: post-pdfs <dist> <site URL>");
-    };
-    let dist = fs::canonicalize(dist).with_context(|| format!("no build at {dist}"))?;
-    let site = Url::parse(site)?;
-
+/// Exports every post in `dist`, and returns how many there are.
+pub fn write(dist: &Path, site: &Url) -> Result<usize> {
     let mut posts: Vec<PathBuf> = fs::read_dir(dist.join("writing"))?
         .map(|entry| entry.map(|e| e.path()))
         .collect::<Result<_, _>>()?;
@@ -43,7 +32,7 @@ fn main() -> Result<()> {
 
     let rules = posts
         .par_iter()
-        .map(|post| export(post, &dist, &site).with_context(|| post.display().to_string()))
+        .map(|post| export(post, dist, site).with_context(|| post.display().to_string()))
         .collect::<Result<Vec<_>>>()?;
 
     // Search engines should list the page, not its PDF
@@ -53,12 +42,11 @@ fn main() -> Result<()> {
         .open(dist.join("_headers"))?;
     writeln!(
         headers,
-        "# Added by tools/post-pdfs: each PDF points at its page"
+        "# Added by tools/site-files: each PDF points at its page"
     )?;
     headers.write_all(rules.concat().as_bytes())?;
 
-    println!("{} posts -> PDFs in {:.1?}", posts.len(), started.elapsed());
-    Ok(())
+    Ok(posts.len())
 }
 
 /// Writes one post's PDF and returns its rule for `_headers`.

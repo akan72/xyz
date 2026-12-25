@@ -2,8 +2,7 @@ import { satteri } from "@astrojs/markdown-satteri";
 import mdx from "@astrojs/mdx";
 import { defineConfig } from "astro/config";
 import { defineHastPlugin } from "satteri";
-import agentFiles from "./site/integrations/agent-files.ts";
-import postPdfs from "./site/integrations/post-pdfs.ts";
+import siteFiles from "./site/integrations/site-files.ts";
 import { markdownImages } from "./site/lib/markdown-images.ts";
 
 // Links in Markdown (project descriptions) to other sites open in a new tab,
@@ -45,16 +44,6 @@ export default defineConfig({
     markdown: { processor: satteri({ hastPlugins: [externalLinksInNewTab, markdownImages] }) },
     integrations: [
         mdx(),
-        agentFiles({
-            // The mingus Worker serves these pages from its own repository.
-            external: ["/mingus/", "/mingus/sql"],
-            // What each page's sitemap date follows besides its .astro file
-            sources: (path) =>
-                path === "/projects" ? ["site/content/projects"]
-                : path === "/writing" ? ["site/content/writing"]
-                : path.startsWith("/writing/") ? [`site/content/writing/${path.slice("/writing/".length)}.md`, `site/content/writing/${path.slice("/writing/".length)}.mdx`, "site/layouts/Post.astro"]
-                : [],
-        }),
-        postPdfs(),
+        siteFiles(),
     ],
 });
