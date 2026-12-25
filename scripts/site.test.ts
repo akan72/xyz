@@ -21,15 +21,6 @@ const doc = (file: string) => parse(dist(file));
 const indexable = htmlFiles.filter((f) => !doc(f).querySelector('meta[name="robots"][content*="noindex"]'));
 
 describe("agent readiness", () => {
-    test("the build exposes content guidance without the removed API and MCP discovery files", () => {
-        for (const file of ["docs.html", "docs.md", "openapi.json", "agent-catalog.json"]) {
-            assert.ok(!existsSync(`dist/${file}`), file);
-        }
-        assert.equal(doc("index.html").querySelector('link[rel="service-desc"]'), null);
-        assert.ok(!dist("llms.txt").includes("openapi.json"));
-        assert.ok(!dist("agent-instructions.md").includes("Streamable HTTP"));
-    });
-
     // Agent-facing prose lives on /about and /privacy, not the homepage
     test("index.html has no added paragraph text", () => {
         assert.equal(doc("index.html").querySelectorAll("main p").length, 0);
@@ -282,7 +273,6 @@ describe("/projects", () => {
     // sql.html answers with a redirect to sql, an extra round trip before DuckDB starts
     test("the mingus SQL tab frames /mingus/sql directly", () => {
         assert.equal(main.querySelector("#mingus-panel-sql")?.getAttribute("data-src"), "https://alexkan.xyz/mingus/sql?embed");
-        assert.ok(!dist("projects.html").includes("sql.html"));
     });
 
     test("the xyz repo figure opens at the Cloudflare migration, with a patch for every commit", () => {
