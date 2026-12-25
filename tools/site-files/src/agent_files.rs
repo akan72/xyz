@@ -134,7 +134,11 @@ fn last_commit(root: &Path, files: &[String]) -> Result<Option<String>> {
         return Ok(None);
     }
     let git = |args: &[&str]| -> Result<String> {
-        let output = Command::new("git").args(args).current_dir(root).output()?;
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .env("TZ", "UTC0")
+            .output()?;
         ensure!(
             output.status.success(),
             "git: {}",
