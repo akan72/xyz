@@ -1,12 +1,12 @@
 //! Writes a PDF beside each built post: dist/writing/my-post.html ->
 //! dist/writing/my-post.pdf, which its "Export as PDF" link downloads.
 //!
-//! It reads the post's finished HTML, so Markdown and MDX both work, and
-//! typesets it with Typst (template.typ is the look). HTML it can't typeset,
+//! It reads the post's finished HTML, and typesets it with Typst (template.typ is the look). HTML it can't typeset,
 //! like an interactive figure, fails the build instead of going missing.
 
 mod images;
 mod markup;
+mod world;
 
 use std::{
     fmt::Write as _,
@@ -16,11 +16,11 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow};
-use rayon::prelude::*;
-use typst_as_lib::TypstEngine;
 use typst_layout::PagedDocument;
 use typst_pdf::PdfOptions;
 use url::Url;
+
+use crate::parallel;
 
 /// Exports every post in `dist`, and returns how many there are.
 pub fn write(dist: &Path, site: &Url) -> Result<usize> {
@@ -30,10 +30,11 @@ pub fn write(dist: &Path, site: &Url) -> Result<usize> {
     posts.retain(|path| path.extension().is_some_and(|ext| ext == "html"));
     posts.sort();
 
-    let rules = posts
-        .par_iter()
-        .map(|post| export(post, dist, site).with_context(|| post.display().to_string()))
-        .collect::<Result<Vec<_>>>()?;
+    let rules = parallel::map(&posts, |_, post| {
+        export(post, dist, site).with_context(|| post.display().to_string())
+    })
+    .into_iter()
+    .collect::<Result<Vec<_>>>()?;
 
     // Search engines should list the page, not its PDF
     let mut headers = OpenOptions::new()
@@ -58,12 +59,11 @@ fn export(post: &Path, dist: &Path, site: &Url) -> Result<String> {
     let url = site.join(&format!("/writing/{slug}"))?;
     let markup = markup::from_html(&fs::read_to_string(post)?, &url)?;
 
-    let images = markup
-        .images
-        .par_iter()
-        .enumerate()
-        .map(|(i, src)| images::load(dist, src, i).with_context(|| format!("image {src}")))
-        .collect::<Result<Vec<_>>>()?;
+    let images = parallel::map(&markup.images, |i, src| {
+        images::load(dist, src, i).with_context(|| format!("image {src}"))
+    })
+    .into_iter()
+    .collect::<Result<Vec<_>>>()?;
 
     let mut source = markup.prelude;
     source.push_str(include_str!("template.typ"));
@@ -76,16 +76,10 @@ fn export(post: &Path, dist: &Path, site: &Url) -> Result<String> {
     }
     source.push_str(&markup.body);
 
-    let engine = TypstEngine::builder()
-        .main_file(source)
-        .fonts(typst_assets::fonts())
-        .with_static_file_resolver(
-            images
-                .iter()
-                .map(|image| (image.name.as_str(), image.bytes.as_slice())),
-        )
-        .build();
-    let document: PagedDocument = engine.compile().output.map_err(|e| anyhow!("Typst: {e}"))?;
+    let world = world::Post::new(source, images.into_iter().map(|i| (i.name, i.bytes)))?;
+    let document: PagedDocument = typst::compile(&world)
+        .output
+        .map_err(|errors| anyhow!("Typst: {errors:?}"))?;
     // No timestamp: an unchanged post gives the same bytes, so caches keep it
     let pdf = typst_pdf::pdf(&document, &PdfOptions::default())
         .map_err(|errors| anyhow!("PDF export: {errors:?}"))?;

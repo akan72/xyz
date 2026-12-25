@@ -3,12 +3,16 @@
 //!
 //!     cargo run --release --manifest-path tools/site-files/Cargo.toml --bin verify-endpoints -- http://127.0.0.1:8787 --cig-id=1
 
-use std::{collections::HashMap, fs, path::Path, process::ExitCode, time::Duration};
+use std::{
+    collections::HashMap,
+    fs,
+    path::Path,
+    process::{Command, ExitCode},
+};
 
 use anyhow::{Context, Result, bail, ensure};
 use scraper::{Html, Selector};
 use site_files::agent_files::{Page, html_files, markdown_path, read_page};
-use ureq::{Agent, http::HeaderMap};
 use url::Url;
 
 const SITE: &str = "https://alexkan.xyz";
@@ -20,7 +24,6 @@ const ASSET_CACHE: &str = "public, max-age=86400, stale-while-revalidate=604800"
 struct Site {
     origin: String,
     cig_id: Option<String>,
-    agent: Agent,
     pages: Vec<Page>,
     /// Every file in dist/, as its path there
     files: Vec<String>,
@@ -30,16 +33,15 @@ struct Reply {
     status: u16,
     /// Where any redirects led
     url: String,
-    headers: HeaderMap,
+    /// Names in lower case
+    headers: Vec<(String, String)>,
     body: Vec<u8>,
 }
 
 impl Reply {
     fn header(&self, name: &str) -> &str {
-        self.headers
-            .get(name)
-            .and_then(|value| value.to_str().ok())
-            .unwrap_or_default()
+        let found = self.headers.iter().find(|(header, _)| header == name);
+        found.map_or("", |(_, value)| value)
     }
 
     fn media_type(&self) -> &str {
@@ -59,13 +61,11 @@ impl Reply {
     }
 
     fn varies_on_accept(&self) -> Result<()> {
-        let vary = self
+        let varies = self
             .headers
-            .get_all("vary")
             .iter()
-            .filter_map(|value| value.to_str().ok());
-        let varies = vary
-            .flat_map(|value| value.split(','))
+            .filter(|(name, _)| name == "vary")
+            .flat_map(|(_, value)| value.split(','))
             .any(|name| name.trim().eq_ignore_ascii_case("accept"));
         ensure!(varies, "no Vary: Accept");
         Ok(())
@@ -105,29 +105,52 @@ impl Site {
         headers: &[(&str, &str)],
         follow: bool,
     ) -> Result<Reply> {
-        let mut request = ureq::http::Request::builder()
-            .method(method)
-            .uri(format!("{}{path}", self.origin));
-        for (name, value) in headers {
-            request = request.header(*name, *value);
+        // The headers go to stderr, then the final URL; the body to stdout
+        let mut curl = Command::new("curl");
+        curl.args(["--silent", "--show-error", "--globoff", "--max-time", "15"]);
+        curl.args([
+            "--dump-header",
+            "/dev/stderr",
+            "--write-out",
+            "%{stderr}%{url_effective}",
+        ]);
+        if follow {
+            curl.args(["--location", "--max-redirs", "10"]);
         }
-        let request = self
-            .agent
-            .configure_request(request.body(())?)
-            .max_redirects(if follow { 10 } else { 0 })
-            .build();
-        let response = self
-            .agent
-            .run(request)
-            .with_context(|| format!("{method} {path}"))?;
-        let url = ureq::ResponseExt::get_uri(&response).to_string();
-        let (parts, body) = response.into_parts();
-        let body = body.into_with_config().limit(64 << 20).read_to_vec()?;
+        if method == "HEAD" {
+            // Would print the headers in place of a body too
+            curl.args(["--head", "--output", "/dev/null"]);
+        } else {
+            curl.args(["--request", method]);
+        }
+        for (name, value) in headers {
+            curl.args(["--header", &format!("{name}: {value}")]);
+        }
+        let output = curl
+            .arg(format!("{}{path}", self.origin))
+            .output()
+            .context("curl")?;
+        let info = String::from_utf8(output.stderr)?;
+        ensure!(output.status.success(), "{method} {path}: {info}");
+
+        // One block per redirect, then the last response's, then the URL
+        let mut blocks = info.rsplit("\r\n\r\n");
+        let url = blocks.next().unwrap_or_default().to_owned();
+        let mut lines = blocks.next().context("no response headers")?.lines();
+        let status = lines
+            .next()
+            .and_then(|line| line.split(' ').nth(1))
+            .context("no status")?
+            .parse()?;
+        let headers = lines
+            .filter_map(|line| line.split_once(':'))
+            .map(|(name, value)| (name.to_ascii_lowercase(), value.trim().to_owned()))
+            .collect();
         Ok(Reply {
-            status: parts.status.as_u16(),
+            status,
             url,
-            headers: parts.headers,
-            body,
+            headers,
+            body: output.stdout,
         })
     }
 
@@ -707,15 +730,9 @@ fn read_site() -> Result<Site> {
             &Url::parse(SITE)?,
         )?);
     }
-    let agent = Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(15)))
-        .build()
-        .into();
     Ok(Site {
         origin,
         cig_id: flags.remove("cig-id"),
-        agent,
         pages,
         files: files_in(root, root)?,
     })

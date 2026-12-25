@@ -1,6 +1,6 @@
 {
   "extends": "astro/tsconfigs/strict",
-  "include": [".astro/types.d.ts", "site/**/*", "astro.config.ts", "scripts/**/*.ts", "terminal/**/*.ts"],
+  "include": [".astro/types.d.ts", "site/**/*", "astro.config.ts", "scripts/**/*.ts", "terminal/**/*.ts", "workers/vesta/*.ts"],
   "exclude": ["dist", "build", "target"],
   "compilerOptions": {
     "moduleDetection": "force",

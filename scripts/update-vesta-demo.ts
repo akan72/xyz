@@ -4,7 +4,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse } from "node-html-parser";
 
 const checkout = process.argv[2];
 if (!checkout || process.argv.length !== 3) {
@@ -21,8 +20,8 @@ try {
     if (result.error) throw result.error;
     if (result.status !== 0) throw new Error("Vesta demo generation failed; existing artifact was preserved.");
     const html = readFileSync(output, "utf8");
-    const document = parse(html);
-    if (document.querySelectorAll(".board").length !== 1 || document.querySelectorAll(".board .tile").length !== 132) {
+    const boards = html.match(/<div class="board"[^>]*>.*?<\/div>/gs) ?? [];
+    if (boards.length !== 1 || boards[0].match(/<span class="tile[ "]/g)?.length !== 132) {
         throw new Error("Vesta CLI output must contain one complete six-row board.");
     }
     // Keep the exact CLI output. The component extracts its board and supplies

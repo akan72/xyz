@@ -330,12 +330,12 @@ describe("caching headers", () => {
 });
 
 describe("/writing", () => {
-    const sources = readdirSync("site/content/writing").filter((f) => /\.mdx?$/.test(f));
+    const sources = readdirSync("site/content/writing").filter((f) => /\.md$/.test(f));
     const published = sources.filter((f) => !/^draft:\s*true\s*$/m.test(frontmatter(`site/content/writing/${f}`)));
 
     test("builds a page and a Markdown copy for every published post, and none for drafts", () => {
         for (const file of sources) {
-            const slug = file.replace(/\.mdx?$/, "");
+            const slug = file.replace(/\.md$/, "");
             const built = existsSync(`dist/writing/${slug}.html`);
             assert.equal(built, published.includes(file), `${file}: ${built ? "built" : "not built"}`);
             assert.equal(existsSync(`dist/writing/${slug}.md`), built);
@@ -344,7 +344,7 @@ describe("/writing", () => {
 
     test("every published post links to its PDF, which is left out of the Markdown", () => {
         for (const file of published) {
-            const slug = `writing/${file.replace(/\.mdx?$/, "")}`;
+            const slug = `writing/${file.replace(/\.md$/, "")}`;
             const link = doc(`${slug}.html`).querySelector("article a[download]");
             assert.equal(link?.text, "Export as PDF", file);
             assert.equal(link?.getAttribute("href"), `/${slug}.pdf`, file);
@@ -356,12 +356,12 @@ describe("/writing", () => {
 
     test("the index links every published post", () => {
         const links = doc("writing.html").querySelectorAll("main li a").filter((a) => !a.closest(".case-studies")).map((a) => a.getAttribute("href"));
-        assert.deepEqual(links.sort(), published.map((f) => `/writing/${f.replace(/\.mdx?$/, "")}`).sort());
+        assert.deepEqual(links.sort(), published.map((f) => `/writing/${f.replace(/\.md$/, "")}`).sort());
     });
 
     test("the desktop and compact contents link to the post's headings without duplicating them in Markdown", () => {
         for (const file of published) {
-            const slug = `writing/${file.replace(/\.mdx?$/, "")}`;
+            const slug = `writing/${file.replace(/\.md$/, "")}`;
             const page = doc(`${slug}.html`);
             const headings = page.querySelectorAll("article h2, article h3");
             const menus = page.querySelectorAll("[data-post-contents]");

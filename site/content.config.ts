@@ -37,11 +37,10 @@ const projects = defineCollection({
     }),
 });
 
-// One Markdown (.md) or MDX (.mdx) file per post in site/content/writing/. The
-// filename is the URL: my-post.mdx -> /writing/my-post. MDX can import and
-// use components, e.g. an interactive figure.
+// One Markdown file per post in site/content/writing/. The filename is the
+// URL: my-post.md -> /writing/my-post.
 const writing = defineCollection({
-    loader: glob({ pattern: "*.{md,mdx}", base: "./site/content/writing" }),
+    loader: glob({ pattern: "*.md", base: "./site/content/writing" }),
     schema: z.strictObject({
         title: z.string().trim().min(1),
         // One sentence: the page's meta description and its llms.txt entry

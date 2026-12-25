@@ -1,16 +1,15 @@
 //! Fetches two authenticated batches from Alpaca and validates six quotes.
 
-use chrono::{DateTime, NaiveDate, Timelike, Utc};
-use chrono_tz::America::New_York;
 use futures_util::future::join;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use url::Url;
 use vesta_display::Quote;
+use worker::Url;
+
+use crate::dates::{DAY, iso, new_york, parse};
 
 const BITCOIN: &str = "BTC/USD";
 const STOCKS: [&str; 5] = ["SPCX", "GLD", "GOOG", "META", "VTI"];
-const DAY: i64 = 86400;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -75,28 +74,17 @@ fn price(value: &Value) -> Result<f64, Failure> {
 }
 
 fn timestamp(value: &Value) -> Result<i64, Failure> {
-    let at = value
+    value
         .as_str()
-        .and_then(|at| DateTime::parse_from_rfc3339(at).ok())
-        .ok_or(InvalidQuote)?;
-    Some(at.timestamp())
+        .and_then(parse)
         .filter(|at| *at > 0)
         .ok_or(InvalidQuote)
 }
 
-fn utc(at: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp(at, 0).unwrap_or_default()
-}
-
-fn new_york_date(at: i64) -> NaiveDate {
-    utc(at).with_timezone(&New_York).date_naive()
-}
-
 /// Current-session bars must be recent; prior sessions can survive weekends.
 fn stock_max_age(at: i64, now: i64) -> i64 {
-    let time = utc(now).with_timezone(&New_York);
-    let in_session = ((9, 30)..(16, 0)).contains(&(time.hour(), time.minute()));
-    if new_york_date(at) == new_york_date(now) && in_session {
+    let (today, minute) = new_york(now);
+    if new_york(at).0 == today && (9 * 60 + 30..16 * 60).contains(&minute) {
         3600
     } else {
         7 * DAY
@@ -142,7 +130,7 @@ pub fn normalize_stocks(input: &Value, fetched_at: i64) -> Result<Vec<Quote>, Fa
                 timestamp(field(previous, "t"))?,
             );
             require_fresh(at, fetched_at, stock_max_age(at, fetched_at))?;
-            if previous_at >= at || new_york_date(previous_at) >= new_york_date(at) {
+            if previous_at >= at || new_york(previous_at).0 >= new_york(at).0 {
                 return Err(MissingPreviousClose);
             }
             quote(
@@ -212,7 +200,6 @@ async fn fetch_batch(
 }
 
 fn urls(now: i64) -> (Url, Url) {
-    let iso = |at: i64| utc(at).format("%Y-%m-%dT%H:%M:%S.000Z").to_string();
     let url = |path: &str, query: &[(&str, &str)]| {
         Url::parse_with_params(&format!("https://data.alpaca.markets{path}"), query)
             .expect("a valid URL")

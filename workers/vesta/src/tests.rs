@@ -1,12 +1,13 @@
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
+    pin::pin,
+    task::{Context, Poll, Waker},
 };
 
-use futures_executor::block_on;
 use serde_json::{Value, json};
-use url::Url;
 use vesta_display::{CachedDisplay, DISPLAY_KEY};
+use worker::Url;
 
 use crate::{
     alpaca::{
@@ -15,6 +16,15 @@ use crate::{
     },
     prices::{Displays, Refresh, RefreshState, Status, Storage, StoreError, refresh_once},
 };
+
+/// Runs a future whose every step is ready at once, as all of these are.
+fn block_on<T>(future: impl Future<Output = T>) -> T {
+    let mut context = Context::from_waker(Waker::noop());
+    match pin!(future).poll(&mut context) {
+        Poll::Ready(value) => value,
+        Poll::Pending => panic!("a test future had to wait"),
+    }
+}
 
 /// 2026-10-08T18:47:00Z, a Thursday afternoon in New York
 const AT: i64 = 1_791_485_220;

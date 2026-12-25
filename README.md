@@ -25,7 +25,7 @@ serves the HTML/images from the edge; an
     styles in a scoped `<style>` block; Astro inlines a page's CSS into it.
   - `site/content/projects/` — one Markdown file per project on `/projects`;
     the schema is in `site/content.config.ts`.
-  - `site/content/writing/` — one Markdown or MDX file per post, listed on
+  - `site/content/writing/` — one Markdown file per post, listed on
     `/writing` (`site/pages/writing.astro`) and rendered by
     `site/pages/writing/[slug].astro` with `site/layouts/Post.astro`.
   - `site/content/case-studies/` — one Markdown file per case study, listed
@@ -146,8 +146,8 @@ before the end, a non-empty stack), or if two projects share an `order`.
 
 ## Writing
 
-Add a `.mdx` (or `.md`) file to `site/content/writing/`. Its filename is
-its URL: `site/content/writing/my-post.mdx` is `/writing/my-post`.
+Add a `.md` file to `site/content/writing/`. Its filename is
+its URL: `site/content/writing/my-post.md` is `/writing/my-post`.
 
     ---
     title: My post
@@ -174,12 +174,9 @@ figure, fails the build: teach `tools/site-files/src/pdf/markup.rs` about it.
 Animated images show their last frame. `npm run dev` doesn't make PDFs, so the
 link is a 404 there.
 
-MDX can embed components, such as an interactive figure: put the component
-in `site/components/`, then import and use it in the post:
-
-    import MyFigure from "../../components/MyFigure.astro";
-
-    <MyFigure />
+A post that needs a component, such as an interactive figure, needs MDX: add
+Astro's `@astrojs/mdx` integration back and `mdx` to the pattern in
+`site/content.config.ts`.
 
 Case studies published elsewhere are listed under "Case Studies" on
 `/writing`, newest first, each linking out to the original. Add one as a
