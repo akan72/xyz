@@ -60,9 +60,11 @@ unzip -p "$WORK/symbols.zip" LICENSE > "$WORK/assets/nerd-fonts-license.txt"
 python3 subset-icons.py "$WORK/rootfs.tar" "$WORK/assets/SymbolsNerdFontMono-Regular.ttf"
 
 node build-state.mjs "$WORK/assets"
-wait "$scan_pid"
 node build-packs.mjs "$WORK/assets"
 rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json"
+
+# Fails the build if the scan found anything
+wait "$scan_pid"
 
 mkdir "$WORK/assets/state"
 # Small parts so a dropped connection retries 2 MB, not the whole snapshot.
