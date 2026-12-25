@@ -66,9 +66,10 @@ jobs:
       # The Worker Preview workflow tests
       - run: python3 -m unittest discover -s scripts
 
+  # Runs beside rust and site instead of after them. It uses nothing they
+  # produce, and deploy still waits for all three.
   endpoints:
     name: HTTP endpoints (local Worker)
-    needs: [rust, site]
     runs-on: ubuntu-latest
     env:
       WRANGLER_SEND_METRICS: "false"
