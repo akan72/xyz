@@ -33,7 +33,7 @@ mkdir -p "$WORK/assets/flat"
 # Use the packers from the same upstream revision as the locked v86 runtime.
 V86_TOOLS=https://raw.githubusercontent.com/copy/v86/315b2b0b758703ef0e6cc7b4088d6068f83f3c20/tools
 for script in fs2json.py copy-to-sha256.py; do
-    curl -fsSL "$V86_TOOLS/$script" -o "$WORK/$script"
+    curl -fsSL --retry 5 --retry-all-errors "$V86_TOOLS/$script" -o "$WORK/$script"
 done
 sha256sum -c <<EOF
 546b0ce7d0b172fa855587209318a8d473bce6de23fa327ceeb5b6c115fda23f  $WORK/fs2json.py
@@ -48,7 +48,7 @@ cp v86-bios/seabios.bin v86-bios/vgabios.bin "$WORK/assets/"
 
 NERD_FONTS=v3.4.0
 NERD_FONTS_SHA256=8e617904b980fe3648a4b116808788fe50c99d2d495376cb7c0badbd8a564c47
-curl -fsSL "https://github.com/ryanoasis/nerd-fonts/releases/download/$NERD_FONTS/NerdFontsSymbolsOnly.zip" -o "$WORK/symbols.zip"
+curl -fsSL --retry 5 --retry-all-errors "https://github.com/ryanoasis/nerd-fonts/releases/download/$NERD_FONTS/NerdFontsSymbolsOnly.zip" -o "$WORK/symbols.zip"
 echo "$NERD_FONTS_SHA256  $WORK/symbols.zip" | sha256sum -c -
 unzip -q "$WORK/symbols.zip" SymbolsNerdFontMono-Regular.ttf -d "$WORK/assets"
 unzip -p "$WORK/symbols.zip" LICENSE > "$WORK/assets/nerd-fonts-license.txt"
