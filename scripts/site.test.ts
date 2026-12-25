@@ -139,7 +139,7 @@ describe("every page", () => {
         test(`${file} sets the theme before paint, inlines its CSS, and shares the header`, () => {
             const page = doc(file);
             const head = page.querySelector("head")!;
-            // theme.js is the first script, inline and blocking
+            // theme.ts is the first script, inline and blocking
             const first = head.querySelector("script")!;
             assert.ok(!first.getAttribute("src") && !first.getAttribute("type") && first.text.includes("data-theme-toggle"));
             // Astro inlines the CSS: no stylesheet requests

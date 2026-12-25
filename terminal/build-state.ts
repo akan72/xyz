@@ -6,14 +6,15 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { V86 } from "v86";
-import { buildConsole } from "./build-console.mjs";
+import { buildConsole } from "./build-console.ts";
+import type { Emulator } from "./v86-internals.ts";
 import { vmOptions } from "./vm-options.ts";
 
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
 const started = Date.now();
 const seconds = () => ((Date.now() - started) / 1000).toFixed(1);
 
-const emulator = new V86(vmOptions(dir));
+const emulator = new V86(vmOptions(dir)) as unknown as Emulator;
 const terminal = buildConsole(emulator);
 
 let output = "";

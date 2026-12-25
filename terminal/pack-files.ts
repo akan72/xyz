@@ -1,12 +1,17 @@
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { FsEntry } from "./v86-internals.ts";
+
+/** A launch path and the files it reads, by hash. */
+export interface Pack { name: string; files: string[] }
+
 // Keep hot launch paths together. Put every other file in small on-demand
 // chunks; a single larger file can occupy a chunk of its own.
-export function packFiles(flat, destination, groups, fsroot) {
-    const index = Object.create(null);
-    const write = (group, files, limit) => {
-        let parts = [], offset = 0, part = 0;
+export function packFiles(flat: string, destination: string, groups: Pack[], fsroot: FsEntry[]) {
+    const index: Record<string, [pack: string, offset: number, length: number]> = Object.create(null);
+    const write = (group: string, files: string[], limit: number) => {
+        let parts: Buffer[] = [], offset = 0, part = 0;
         const name = () => group + "-" + part + ".bin";
         const flush = () => {
             if (!parts.length) return;
@@ -29,7 +34,7 @@ export function packFiles(flat, destination, groups, fsroot) {
     for (const { name, files } of groups) write(name, files, 16 * 1024 ** 2);
     // Keep nearby paths together, so e.g. Git can scan one directory with few reads.
     const remaining = new Set(readdirSync(flat));
-    function* inTreeOrder(entries) {
+    function* inTreeOrder(entries: FsEntry[]): Generator<string> {
         for (const [, , , , , , value] of entries) {
             if (Array.isArray(value)) yield* inTreeOrder(value);
             else if (remaining.delete(value)) yield value;

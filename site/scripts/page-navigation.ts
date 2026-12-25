@@ -2,38 +2,41 @@
 // HTML stays server-rendered: failed requests and ordinary links still navigate normally.
 // Chosen over Astro's <ClientRouter /> for being faster and keeping the header
 // clickable during the fade; see https://github.com/akan72/xyz/pull/35.
+interface NavigateOptions { pop?: boolean; key?: string; keyboard?: boolean }
+type Click = Partial<Pick<MouseEvent, 'defaultPrevented' | 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>>;
+
 (() => {
     // Posts (/writing/my-post) aren't here: they load as full pages so their
     // scripts, like an interactive figure's, run.
     const routes = new Set(['/', '/work', '/projects', '/writing', '/contact']);
-    const header = document.querySelector('.site-header');
-    const shell = document.querySelector('.page-shell');
-    let main = shell?.querySelector(':scope > main');
+    const header = document.querySelector('.site-header')!;
+    const shell = document.querySelector('.page-shell')!;
+    let main = shell?.querySelector<HTMLElement>(':scope > main')!;
     if (!header || !main || !routes.has(location.pathname) || location.search) return;
 
     document.body.dataset.navigation = 'persistent';
     // Every <style> in <head> is the page's CSS (Astro inlines it); swap them all on navigation
-    document.querySelectorAll('head > style').forEach(s => s.dataset.pageStyle = '');
+    document.querySelectorAll<HTMLStyleElement>('head > style').forEach(s => s.dataset.pageStyle = '');
 
-    const cache = new Map();
-    const scrolls = new Map();
-    const headHints = new Set();
-    let request = 0, finishFade = () => {}, projectsScript;
+    const cache = new Map<string, Promise<Document>>();
+    const scrolls = new Map<string, [number, number]>();
+    const headHints = new Set<string>();
+    let request = 0, finishFade = () => {}, projectsScript: Promise<unknown> | null | undefined;
     let currentPath = location.pathname;
-    const newKey = () => crypto.randomUUID();
+    const newKey = (): string => crypto.randomUUID();
     let key = newKey();
-    const historyState = k => ({ ...history.state, xyzNavigation: { key: k } });
+    const historyState = (k: string) => ({ ...history.state, xyzNavigation: { key: k } });
     history.replaceState(historyState(key), '', location.href);
     history.scrollRestoration = 'manual';
 
-    function target(link, event) {
+    function target(link: HTMLAnchorElement | null | undefined, event: Click) {
         if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
         if (link.hasAttribute('download') || (link.target && link.target !== '_self')) return null;
         const url = new URL(link.href, location.href);
         return url.origin === location.origin && routes.has(url.pathname) && !url.search && !url.hash ? url : null;
     }
 
-    function forwardLinks(doc, selector) {
+    function forwardLinks(doc: Document, selector: string) {
         for (const link of doc.head.querySelectorAll(selector)) {
             const href = link.getAttribute?.('href');
             const key = `${selector}:${href}`;
@@ -43,7 +46,7 @@
         }
     }
 
-    function page(url) {
+    function page(url: URL) {
         if (!cache.has(url.pathname)) {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 4000);
@@ -59,10 +62,10 @@
                 .finally(() => clearTimeout(timer));
             cache.set(url.pathname, loading);
         }
-        return cache.get(url.pathname);
+        return cache.get(url.pathname)!;
     }
 
-    function metadata(doc) {
+    function metadata(doc: Document) {
         document.title = doc.title;
         for (const selector of ['meta[name="description"]', 'link[rel="canonical"]', 'link[rel="alternate"][type="text/markdown"]', 'script[type="application/ld+json"]']) {
             document.head.querySelectorAll(selector).forEach(el => el.remove());
@@ -70,7 +73,7 @@
         }
     }
 
-    async function mountProjects(content, finished) {
+    async function mountProjects(content: HTMLElement, finished: Promise<unknown>) {
         await finished;
         if (main !== content || currentPath !== '/projects') return;
         if (window.xyzMountProjects) window.xyzMountProjects();
@@ -83,27 +86,27 @@
                 document.head.append(script);
             });
             try { await projectsScript; }
-            catch { if (main === content) main.querySelector('#subway-vis-caption').textContent = 'Live transit preview unavailable. Visit istheldown.com for the current map.'; }
+            catch { if (main === content) main.querySelector('#subway-vis-caption')!.textContent = 'Live transit preview unavailable. Visit istheldown.com for the current map.'; }
         }
     }
 
-    async function navigate(url, options = {}) {
+    async function navigate(url: URL, options: NavigateOptions = {}) {
         const id = ++request;
         if (url.pathname === currentPath) { finishFade(); return; }
-        let doc;
+        let doc: Document;
         try { doc = await page(url); }
         catch { if (id === request) location.assign(url.href); return; }
         if (id !== request) return;
 
         // Decode eager images (e.g. homepage portrait) briefly before exposing them;
         // lazy images below the fold never block navigation.
-        const incoming = document.importNode(doc.querySelector('main'), true);
+        const incoming = document.importNode(doc.querySelector('main')!, true);
         incoming.querySelectorAll('script').forEach(script => script.remove());
         const eagerImages = Array.from(incoming.querySelectorAll('img')).filter(img => img.getAttribute?.('loading') !== 'lazy');
         if (eagerImages.length) {
             await Promise.race([
                 Promise.all(eagerImages.map(async img => {
-                    img.src = new URL(img.getAttribute('src'), url).href;
+                    img.src = new URL(img.getAttribute('src')!, url).href;
                     const preload = new Image();
                     preload.src = img.src;
                     try { await preload.decode(); } catch { /* A broken image must not block navigation. */ }
@@ -121,7 +124,7 @@
 
         const outgoing = main;
         const oldStyles = Array.from(document.querySelectorAll('head > style[data-page-style]'));
-        doc.querySelectorAll('head > style').forEach(style => {
+        doc.querySelectorAll<HTMLStyleElement>('head > style').forEach(style => {
             const copy = document.importNode(style, true);
             copy.dataset.pageStyle = '';
             document.head.append(copy);
@@ -144,11 +147,11 @@
         const position = options.pop ? scrolls.get(key) || [0, 0] : [0, 0];
         scrollTo({ left: position[0], top: position[1], behavior: 'instant' });
         if (options.keyboard || options.pop) { main.tabIndex = -1; main.focus({ preventScroll: true }); }
-        let resolveFinished;
-        const finished = new Promise(resolve => { resolveFinished = resolve; });
+        let resolveFinished: () => void;
+        const finished = new Promise<void>(resolve => { resolveFinished = resolve; });
         window.__pageTransitionFinished = finished;
         document.dispatchEvent(new Event('xyz:navigated'));
-        let animation;
+        let animation: Animation | undefined;
         finishFade = () => {
             animation?.cancel();
             outgoing.remove();
@@ -164,19 +167,19 @@
         if (currentPath === '/projects') void mountProjects(incoming, finished);
     }
 
-    function warm(link) {
+    function warm(link: HTMLAnchorElement | null | undefined) {
         const url = target(link, { button: 0 });
         if (url && url.pathname !== currentPath) void page(url).catch(() => {});
     }
 
     document.addEventListener('click', event => {
-        const url = target(event.target.closest?.('a'), event);
+        const url = target((event.target as Element).closest?.('a'), event);
         if (!url) return;
         event.preventDefault();
         void navigate(url, { keyboard: event.detail === 0 });
     });
     for (const type of ['pointerover', 'pointerdown', 'focusin']) {
-        document.addEventListener(type, event => warm(event.target.closest?.('a')));
+        document.addEventListener(type, event => warm((event.target as Element).closest?.('a')));
     }
     addEventListener('popstate', event => {
         const url = new URL(location.href);

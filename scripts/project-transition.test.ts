@@ -1,28 +1,28 @@
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const path = require('node:path');
-const root = path.resolve(__dirname, '..');
-// The inline <head> script the projects page renders before subway-vis.js
-const component = fs.readFileSync(path.join(root, 'site/components/SubwayHead.astro'), 'utf8');
-const head = component.match(/<script is:inline>\s*([\s\S]*?)<\/script>/)[1];
-const renderer = fs.readFileSync(path.join(root, 'public/assets/subway-vis.js'), 'utf8');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readScript } from './read-script.ts';
+
+// The inline <head> script the projects page renders before subway-vis.ts
+const head = readScript('subway-transition');
+const renderer = readScript('subway-vis');
+
+interface Reveal { viewTransition: { finished: Promise<unknown> } | null }
 
 function page(supported = true, near = true) {
-  let reveal, intersect;
-  const scripts = [];
+  let reveal: (event: Reveal) => void, intersect: ((value: boolean) => void) | undefined;
+  const scripts: { src: string; onerror(): void }[] = [];
   const context = vm.createContext({
-    window: { ...(supported ? { onpagereveal: null } : {}), addEventListener: (_, fn) => { reveal = fn; } },
+    window: { ...(supported ? { onpagereveal: null } : {}), addEventListener: (_: string, fn: typeof reveal) => { reveal = fn; } },
     document: {
-      getElementById: id => id === 'subway-vis' ? { parentElement: { closest: () => ({ dataset: {} }) } } : id === 'subway-vis-caption' ? { parentElement: {} } : null,
-      createElement: kind => kind === 'canvas' ? { getContext: () => ({}) } : {},
-      head: { appendChild: script => scripts.push(script) },
+      getElementById: (id: string) => id === 'subway-vis' ? { parentElement: { closest: () => ({ dataset: {} }) } } : id === 'subway-vis-caption' ? { parentElement: {} } : null,
+      createElement: (kind: string) => kind === 'canvas' ? { getContext: () => ({}) } : {},
+      head: { appendChild: (script: typeof scripts[number]) => scripts.push(script) },
       addEventListener() {}, removeEventListener() {}, hidden: false,
     },
     WebSocket: class { constructor() { throw new Error('No feed in lifecycle test'); } },
     IntersectionObserver: class {
-      constructor(fn, options) { if (options.rootMargin) intersect = value => fn([{ isIntersecting: value }]); }
+      constructor(fn: (entries: object[]) => void, options: IntersectionObserverInit) { if (options.rootMargin) intersect = value => fn([{ isIntersecting: value }]); }
       observe() { if (near) intersect?.(true); }
       disconnect() {}
     },
@@ -32,7 +32,7 @@ function page(supported = true, near = true) {
   });
   vm.runInContext(head, context);
   vm.runInContext(renderer, context);
-  return { scripts, reveal: event => reveal(event), pause: () => context.window.xyzPauseProjects(), intersect: value => intersect(value) };
+  return { scripts, reveal: (event: Reveal) => reveal(event), pause: () => context.window.xyzPauseProjects(), intersect: (value: boolean) => intersect!(value) };
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
@@ -40,7 +40,7 @@ test('Hydra is not evaluated while the incoming page is fading', async () => {
   const p = page();
   await flush();
   assert.equal(p.scripts.length, 0);
-  let finish;
+  let finish!: (value?: unknown) => void;
   p.reveal({ viewTransition: { finished: new Promise(resolve => { finish = resolve; }) } });
   await flush();
   assert.equal(p.scripts.length, 0);
@@ -99,25 +99,25 @@ test('the preview does not load Hydra until it nears the viewport', async () => 
 
 // Exercise the real frame scheduler without WebGL or a live network feed.
 function scheduler(reduced = false) {
-  const callbacks = new Map();
-  let next = 1, ticks = 0, shown = 0, destroyed = 0, intersect, visibility;
+  const callbacks = new Map<number, (time: number) => void>();
+  let next = 1, ticks = 0, shown = 0, destroyed = 0, intersect: (entries: object[]) => void, visibility: () => void;
   const context = vm.createContext({
     hydra: { tick() { ticks++; }, regl: { destroy() { destroyed++; } } },
     window: {}, disposed: false, suspended: false, activeSocket: null, socketTimer: null, retryTimer: null, clearTimeout() {},
-    document: { hidden: false, addEventListener: (_, fn) => { visibility = fn; }, removeEventListener() {} },
+    document: { hidden: false, addEventListener: (_: string, fn: () => void) => { visibility = fn; }, removeEventListener() {} },
     matchMedia: () => ({ matches: reduced }), performance: { now: () => 0 },
-    requestAnimationFrame: fn => { const id = next++; callbacks.set(id, fn); return id; },
-    cancelAnimationFrame: id => callbacks.delete(id),
-    IntersectionObserver: class { constructor(fn) { intersect = fn; } observe() {} disconnect() {} },
+    requestAnimationFrame: (fn: (time: number) => void) => { const id = next++; callbacks.set(id, fn); return id; },
+    cancelAnimationFrame: (id: number) => callbacks.delete(id),
+    IntersectionObserver: class { constructor(fn: typeof intersect) { intersect = fn; } observe() {} disconnect() {} },
     box: {}, show() { shown++; }, drawInputs() {},
   });
   const loop = renderer.slice(renderer.indexOf('  // --- frame loop:'), renderer.indexOf('  // --- data:'));
   vm.runInContext(loop + '\nthis.begin = () => { scene = {}; settle(); }; this.start = start;', context);
   return {
     begin: () => context.begin(), start: () => context.start(),
-    step(t = 16) { const [id, fn] = callbacks.entries().next().value; callbacks.delete(id); fn(t); },
-    visible(value) { intersect([{ isIntersecting: value }]); },
-    hidden(value) { context.document.hidden = value; visibility(); },
+    step(t = 16) { const [id, fn] = callbacks.entries().next().value!; callbacks.delete(id); fn(t); },
+    visible(value: boolean) { intersect([{ isIntersecting: value }]); },
+    hidden(value: boolean) { context.document.hidden = value; visibility(); },
     pause: () => context.window.xyzPauseProjects(), dispose: () => context.window.xyzDisposeProjects(),
     get destroyed() { return destroyed; }, get ticks() { return ticks; }, get shown() { return shown; }, get pending() { return callbacks.size; },
   };

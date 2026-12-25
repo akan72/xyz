@@ -1,56 +1,63 @@
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const path = require('node:path');
-const script = fs.readFileSync(path.resolve(__dirname, '../site/scripts/mingus-tabs.js'), 'utf8');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readScript } from './read-script.ts';
+
+const script = readScript('mingus-tabs');
 const SRC = 'https://alexkan.xyz/mingus/sql?embed';
 
-// The figure in site/components/MingusEmbed.astro, with just what mingus-tabs.js reads
+// The figure in site/components/MingusEmbed.astro, with just what mingus-tabs.ts reads
+interface Panel {
+  dataset: { src?: string }; hidden: boolean; frames: { src?: string }[];
+  querySelector(selector: string): object | null; append(child: { src?: string }): void;
+}
+interface Target { closest(selector: string): object | null }
+type Listener = { fn(event: object): void; capture: boolean };
+
 function page(observed = false, wide = false) {
-  const listeners = {};
-  const panel = (src, hidden) => ({
+  const listeners: Record<string, Listener> = {};
+  const panel = (src: string, hidden: boolean): Panel => ({
     dataset: src ? { src } : {}, hidden, frames: [],
     querySelector(selector) { return selector === 'iframe' ? this.frames[0] ?? null : null; },
     append(child) { this.frames.push(child); },
   });
-  const panels = { 'mingus-panel-map': panel('https://alexkan.xyz/mingus/?embed', false), 'mingus-panel-sql': panel(SRC, true) };
-  const figure = { querySelector: selector => panels[selector.slice(1)], querySelectorAll: () => tabs };
-  const tablist = { querySelectorAll: () => tabs };
-  const tab = (controls, selected) => ({
-    attrs: { 'aria-controls': controls, 'aria-selected': String(selected) }, tabIndex: selected ? 0 : -1, parentElement: tablist,
-    getAttribute(name) { return this.attrs[name]; }, setAttribute(name, value) { this.attrs[name] = value; }, focus() {},
-    closest(selector) { return selector === '.mingus-embed' ? figure : selector === '.mingus-embed [role="tab"]' ? this : null; },
+  const panels: Record<string, Panel> = { 'mingus-panel-map': panel('https://alexkan.xyz/mingus/?embed', false), 'mingus-panel-sql': panel(SRC, true) };
+  const figure = { querySelector: (selector: string) => panels[selector.slice(1)], querySelectorAll: (): object[] => tabs };
+  const tablist = { querySelectorAll: (): object[] => tabs };
+  const tab = (controls: string, selected: boolean) => ({
+    attrs: { 'aria-controls': controls, 'aria-selected': String(selected) } as Record<string, string>, tabIndex: selected ? 0 : -1, parentElement: tablist,
+    getAttribute(name: string) { return this.attrs[name]; }, setAttribute(name: string, value: string) { this.attrs[name] = value; }, focus() {},
+    closest(selector: string): object | null { return selector === '.mingus-embed' ? figure : selector === '.mingus-embed [role="tab"]' ? this : null; },
   });
   const tabs = [tab('mingus-panel-map', true), tab('mingus-panel-sql', false)];
-  let intersection;
+  let intersection: (value: boolean) => void;
   let disconnected = 0;
-  let mediaListener;
+  let mediaListener: (() => void) | undefined;
   const media = {
     matches: wide,
-    addEventListener(type, fn) { if (type === 'change') mediaListener = fn; },
+    addEventListener(type: string, fn: () => void) { if (type === 'change') mediaListener = fn; },
   };
   const stage = {
     isConnected: true,
-    closest: selector => selector === '.mingus-embed' ? figure : null,
+    closest: (selector: string) => selector === '.mingus-embed' ? figure : null,
     querySelector: figure.querySelector,
   };
   vm.runInContext(script, vm.createContext({
     matchMedia: () => media,
     IntersectionObserver: class {
-      constructor(fn) { intersection = value => fn([{ intersectionRatio: value ? 1 : 0 }], this); }
-      observe(target) { assert.equal(target, stage); }
+      constructor(fn: (entries: object[], observer: object) => void) { intersection = value => fn([{ intersectionRatio: value ? 1 : 0 }], this); }
+      observe(target: object) { assert.equal(target, stage); }
       disconnect() { disconnected++; }
     },
     document: {
       querySelector: () => observed ? stage : null,
-      addEventListener: (type, fn, capture = false) => { listeners[type] = { fn, capture }; },
+      addEventListener: (type: string, fn: Listener['fn'], capture = false) => { listeners[type] = { fn, capture }; },
       createElement: () => ({}),
     },
   }));
-  const fire = (type, target, extra = {}) => listeners[type].fn({ target, preventDefault() {}, ...extra });
-  const resize = nextWide => { media.matches = nextWide; mediaListener?.(); };
-  return { listeners, fire, resize, intersect: value => intersection(value), get disconnected() { return disconnected; }, map: { tab: tabs[0], panel: panels['mingus-panel-map'] }, sql: { tab: tabs[1], panel: panels['mingus-panel-sql'] } };
+  const fire = (type: string, target?: Target, extra = {}) => listeners[type].fn({ target, preventDefault() {}, ...extra });
+  const resize = (nextWide: boolean) => { media.matches = nextWide; mediaListener?.(); };
+  return { listeners, fire, resize, intersect: (value: boolean) => intersection(value), get disconnected() { return disconnected; }, map: { tab: tabs[0], panel: panels['mingus-panel-map'] }, sql: { tab: tabs[1], panel: panels['mingus-panel-sql'] } };
 }
 
 test('the default map starts near the viewport and observes incoming pages', () => {

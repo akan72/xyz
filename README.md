@@ -30,14 +30,14 @@ serves the HTML/images from the edge; an
     `site/pages/writing/[slug].astro` with `site/layouts/Post.astro`.
   - `site/content/case-studies/` — one Markdown file per case study, listed
     under "Case Studies" on `/writing`.
-  - `site/scripts/page-navigation.js` — changes pages without a reload: the
+  - `site/scripts/page-navigation.ts` — changes pages without a reload: the
     header stays put and the outgoing page fades out. Used instead of Astro's
     `<ClientRouter />`, which measured 75-360 ms slower per page change and
     blocks clicks during the fade
     ([#35](https://github.com/akan72/xyz/pull/35)). `<main>` sits in a
     `.page-shell` that `site/layouts/Page.astro` renders: the script used to
     add it by moving `<main>`, which reloaded the mingus iframe on every visit.
-  - `site/scripts/screensaver.js` — idle screensaver: the
+  - `site/scripts/screensaver.ts` — idle screensaver: the
     `public/assets/xyz-logo/` mark bounces around after 5s without input. Set
     `ENABLED = false` at the top of the file to turn it off.
   - `site/integrations/agent-files.ts` — after the pages build, writes the
@@ -47,9 +47,12 @@ serves the HTML/images from the edge; an
     mingus Worker serves) and `_headers`.
 - `public/` — images, `favicon.ico`, `robots.txt`, `_redirects` (old URLs,
   like `/ideology` → `/writing/gm`), `_headers` (HSTS, and a year's
-  `immutable` cache for the hashed bundles in `/_astro/`), the projects figure's script
-  (`assets/subway-vis.js`) and other static files, copied into `dist/`
-  unchanged.
+  `immutable` cache for the hashed bundles in `/_astro/`), and other static
+  files, copied into `dist/` unchanged.
+- `site/scripts/` — the browser scripts, in TypeScript. Astro bundles them, except
+  three it can't: `theme.ts` and `subway-transition.ts` run inline before the
+  page paints, and `subway-vis.ts` keeps its URL, `/assets/subway-vis.js`.
+  `site/lib/strip-types.ts` turns those into JavaScript.
 - `docs/screensaver/` — design log for the screensaver: screenshots and
   recordings from each iteration. Not deployed.
 - `src/lib.rs` — the Worker code. Redirects `www.alexkan.xyz` to the bare
@@ -72,7 +75,7 @@ serves the HTML/images from the edge; an
 
 Add an `.astro` file to `site/pages/` that wraps its content in the shared
 layout, and add it to the header in `site/components/SiteHeader.astro` and
-the `routes` in `site/scripts/page-navigation.js`:
+the `routes` in `site/scripts/page-navigation.ts`:
 
     ---
     import Page from "../layouts/Page.astro";
@@ -114,7 +117,7 @@ sentence or two about it as the body:
 `media: subway-vis` puts the live istheldown figure under the description.
 `media: mingus-3d` frames the mingus map, with a second tab that frames its SQL
 playground (`site/components/MingusEmbed.astro`). Both share one square box.
-`site/scripts/mingus-tabs.js` adds the SQL frame, still hidden, when the tab is
+`site/scripts/mingus-tabs.ts` adds the SQL frame, still hidden, when the tab is
 first hovered or focused, so DuckDB starts before the click. It never loads with
 the page, since DuckDB and the tables are about 14 MB. The frame points at
 `/mingus/sql`, not `sql.html`, which redirects there.

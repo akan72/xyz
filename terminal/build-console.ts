@@ -1,7 +1,9 @@
-export function buildConsole(emulator) {
-    let input = Buffer.alloc(0);
-    let size = null;
-    let timer;
+import type { Emulator } from "./v86-internals.ts";
+
+export function buildConsole(emulator: Emulator) {
+    let input: Buffer = Buffer.alloc(0);
+    let size: [number, number] | null = null;
+    let timer: ReturnType<typeof setTimeout>;
     // v86 drops input and resize events when the guest has no buffer posted.
     const pump = () => {
         clearTimeout(timer);
@@ -17,7 +19,7 @@ export function buildConsole(emulator) {
         }
         if (input.length || size) timer = setTimeout(pump, 10);
     };
-    const key = (text) => { input = Buffer.concat([input, Buffer.from(text)]); pump(); };
+    const key = (text: string) => { input = Buffer.concat([input, Buffer.from(text)]); pump(); };
     emulator.add_listener("virtio-console0-output-bytes", (bytes) => {
         const text = Buffer.from(bytes);
         // Match the browser's gruvbox background and device status reply.
@@ -26,6 +28,6 @@ export function buildConsole(emulator) {
     });
     return {
         key,
-        resize: (cols, rows) => { size = [cols, rows]; pump(); },
+        resize: (cols: number, rows: number) => { size = [cols, rows]; pump(); },
     };
 }

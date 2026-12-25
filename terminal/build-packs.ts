@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 // DEMO: records which files the VM reads when a visitor tries the shell,
 // Neovim and git, and packs each set into one download in
-// packs/. Run after build-state.mjs, from the same saved machine as a visitor.
+// packs/. Run after build-state.ts, from the same saved machine as a visitor.
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { V86 } from "v86";
-import { buildConsole } from "./build-console.mjs";
-import { packFiles } from "./pack-files.mjs";
+import { buildConsole } from "./build-console.ts";
+import { packFiles, type Pack } from "./pack-files.ts";
+import type { Emulator } from "./v86-internals.ts";
 import { vmOptions } from "./vm-options.ts";
 
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
-const assertParked = (slots, label) => command(
+const assertParked = (slots: string, label: string) => command(
     `(for slot in ${slots}; do test -d "$slot/ready" && read -r pid < "$slot"/session.*/pid && read -rA stat < /proc/$pid/stat && [[ $stat[3] = T ]] || exit 1; done) && printf '%s-%s\\n' ${label} preloaded`,
     new RegExp(`${label}-preloaded`),
 );
@@ -63,9 +64,9 @@ const PACKS = [
 const emulator = new V86({
     ...vmOptions(dir),
     initial_state: { url: dir + "state.bin.zst" },
-});
+}) as unknown as Emulator;
 const terminal = buildConsole(emulator);
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The console's output since the last key, without escape sequences
 let output = "";
@@ -74,17 +75,17 @@ emulator.add_listener("virtio-console0-output-bytes", (bytes) => {
     output += decoder.decode(bytes, { stream: true });
 });
 const screen = () => output.replace(/\x1b\[[0-9;?<>=]*[a-zA-Z]|\x1b[()][0-9A-Z]|\x1b[=>]/g, "");
-const press = (keys) => {
+const press = (keys: string) => {
     if (process.env.DEBUG) console.log(`--- screen before ${JSON.stringify(keys)}:\n${screen().slice(-600)}`);
     output = "";
     terminal.key(keys);
 };
 
-const order = [];
+const order: string[] = [];
 let lastLoad = Date.now();
 // tmux's status bar redraws all the time. Wait for file loads to settle
 // and for the expected output, rather than waiting for the screen to go quiet.
-const settle = async (until) => {
+const settle = async (until?: RegExp) => {
     const sent = Date.now();
     while (Date.now() - sent < 3 * 60 * 1000) {
         await sleep(500);
@@ -95,8 +96,8 @@ const settle = async (until) => {
 };
 // robbyrussell's prompt, back at the shell
 const PROMPT = /➜/;
-const command = async (line, until = PROMPT) => { press(line + "\r"); await settle(until); };
-const verifyEditorQuit = async (pane, label) => {
+const command = async (line: string, until = PROMPT) => { press(line + "\r"); await settle(until); };
+const verifyEditorQuit = async (pane: { id: string }, label: string) => {
     // Zoom so the other panes' prompts cannot satisfy the timing check.
     press(`tmux resize-pane -Z -t ${pane.id} \\; send-keys -t ${pane.id} Escape ":echo 'quit-' . 'ready'" Enter\r`);
     await settle(/quit-ready/);
@@ -112,7 +113,7 @@ const verifyEditorQuit = async (pane, label) => {
     console.log(`Saving and quitting ${label} with :wqa restored the prompt in ${promptMs} ms (limit ${promptTimeout} ms) and left a working shell in the same tmux pane.`);
     await command("tmux resize-pane -Z");
 };
-const nvim = async (file, name, content, check = () => {}) => {
+const nvim = async (file: string, name: string, content: RegExp, check = () => {}) => {
     await command(`nvim ${file}`, content);
     check();
     const injection = name.endsWith(".md")
@@ -124,7 +125,7 @@ const nvim = async (file, name, content, check = () => {}) => {
 };
 
 emulator.add_listener("emulator-loaded", async () => {
-    const { net, virtio_net } = emulator.v86.cpu.devices;
+    const { net, virtio_net } = emulator.v86!.cpu.devices;
     if (net || virtio_net || emulator.network_adapter) throw new Error("The terminal VM has an emulated network device or relay");
     const storage = emulator.fs9p.storage;
     storage.uncache = () => {};
@@ -135,7 +136,7 @@ emulator.add_listener("emulator-loaded", async () => {
         return load(sha256sum, fileSize);
     };
 
-    const packs = [];
+    const packs: Pack[] = [];
     for (const pack of PACKS) {
         const start = order.length;
         await pack.run();
@@ -151,7 +152,7 @@ emulator.add_listener("emulator-loaded", async () => {
         `test -n "$ZSH_VERSION" && printf 'geometry-%s;\\n' "$(tmux list-panes -F '${format}' | base64 -w0)"`,
         geometry,
     );
-    const reported = Buffer.from(screen().match(geometry)[1], "base64").toString();
+    const reported = Buffer.from(screen().match(geometry)![1], "base64").toString();
     const panes = Array.from(reported.matchAll(/^(%\d+):(\d+):(\d+):(\d+):(\d+):([01]):([^:\n]*):([^\n]*)$/gm),
         ([, id, y, x, rows, cols, active, command, cwd]) => ({ id, y: +y, x: +x, rows: +rows, cols: +cols, active: active === "1", command, cwd }));
     // Each editor runs under its pane's shell, which tmux reports as the
@@ -186,7 +187,7 @@ emulator.add_listener("emulator-loaded", async () => {
     await settle();
     const zoom = /zoom-[01]:%\d+:\d+/;
     await command("tmux display-message -p 'zoom-#{window_zoomed_flag}:#{pane_id}:#{pane_width}'", zoom);
-    const zoomed = screen().match(zoom)[0];
+    const zoomed = screen().match(zoom)![0];
     if (zoomed !== `zoom-1:${shell.id}:100`) throw new Error(`Resize did not preserve the zoomed shell: ${zoomed}`);
     console.log("The shell stayed zoomed across a console resize.");
     await command("tmux resize-pane -Z");
@@ -207,7 +208,7 @@ emulator.add_listener("emulator-loaded", async () => {
         press("\x01r");
         await settle();
         await command(`printf '%s;\\n' "$(tmux list-panes -F '#{pane_width}' | paste -sd,)"`, widths);
-        const [left, top, right] = screen().match(widths).slice(1).map(Number);
+        const [left, top, right] = screen().match(widths)!.slice(1).map(Number);
         if (left !== Math.floor(cols * 0.65) || top !== right || left + right + 1 !== cols) {
             throw new Error(`Unexpected pane widths at ${cols} columns: ${left}, ${top}, ${right}`);
         }

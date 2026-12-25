@@ -1,12 +1,15 @@
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const fs = require('node:fs');
-const source = fs.readFileSync(require('node:path').join(__dirname, '../site/scripts/screensaver.js'), 'utf8');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readScript } from './read-script.ts';
+
+const source = readScript('screensaver');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 async function saver() {
-  const events = {}, timers = new Map(), overlays = [], browserEvents = {};
+  const events: Record<string, () => void> = {}, timers = new Map<number, { fn(): void; ms: number }>();
+  const overlays: { hidden: boolean; style: Record<string, string> }[] = [];
+  const browserEvents: Record<string, ((event: object) => void)[]> = {};
   let terminalRunning = false;
   let next = 0;
   const context = vm.createContext({
@@ -16,25 +19,25 @@ async function saver() {
     MutationObserver: class { observe() {} },
     document: {
       hidden: false, documentElement: { dataset: { theme: 'light' } },
-      querySelector: selector => terminalRunning && selector === '.terminal-figure iframe' ? {} : null,
-      body: { append: el => overlays.push(el) },
-      addEventListener: (type, fn) => { events[type] = fn; },
+      querySelector: (selector: string) => terminalRunning && selector === '.terminal-figure iframe' ? {} : null,
+      body: { append: (el: typeof overlays[number]) => overlays.push(el) },
+      addEventListener: (type: string, fn: () => void) => { events[type] = fn; },
       createElement: () => ({
         style: {}, firstElementChild: { style: {} }, clientWidth: 390, clientHeight: 844, offsetWidth: 100, offsetHeight: 50,
         setAttribute() {}, append() {}, addEventListener() {}, animate: () => ({ cancel() {} }),
       }),
     },
-    setTimeout: (fn, ms = 0) => { timers.set(++next, { fn, ms }); return next; },
-    clearTimeout: id => timers.delete(id), setInterval: () => 0, clearInterval() {},
+    setTimeout: (fn: () => void, ms = 0) => { timers.set(++next, { fn, ms }); return next; },
+    clearTimeout: (id: number) => timers.delete(id), setInterval: () => 0, clearInterval() {},
     requestAnimationFrame: () => 1, cancelAnimationFrame() {},
-    addEventListener: (type, fn) => { (browserEvents[type] ||= []).push(fn); },
+    addEventListener: (type: string, fn: (event: object) => void) => { (browserEvents[type] ||= []).push(fn); },
   });
   // Only substitute the module's static URL resolution; run its real idle/dismiss logic.
   vm.runInContext(source, context);
   await flush();
   return { events, timers, overlays, browserEvents,
-    setTerminalRunning(running) { terminalRunning = running; },
-    idle() { const [id, timer] = [...timers].find(([, timer]) => timer.ms === 5000); timers.delete(id); timer.fn(); },
+    setTerminalRunning(running: boolean) { terminalRunning = running; },
+    idle() { const [id, timer] = [...timers].find(([, timer]) => timer.ms === 5000)!; timers.delete(id); timer.fn(); },
   };
 }
 
@@ -70,8 +73,8 @@ test('the first pointer press still dismisses the saver and consumes the rest of
   s.browserEvents.mousedown[0]({ type: 'mousedown' });
   assert.equal(s.overlays[0].style.opacity, '0');
   assert.equal(s.overlays[0].hidden, false, 'overlay stays through mouse release');
-  s.browserEvents.mouseup[0]();
-  [...s.timers.values()].find(timer => timer.ms === 0).fn();
+  s.browserEvents.mouseup[0]({});
+  [...s.timers.values()].find(timer => timer.ms === 0)!.fn();
   assert.equal(s.overlays[0].hidden, true);
 });
 

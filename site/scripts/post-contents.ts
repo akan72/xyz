@@ -1,15 +1,17 @@
+interface Section { heading: HTMLElement; links: HTMLAnchorElement[] }
+
 (() => {
     const menus = [...document.querySelectorAll("[data-post-contents]")];
-    const sections = [...menus[0]?.querySelectorAll("a") ?? []].flatMap((link) => {
+    const sections: Section[] = [...menus[0]?.querySelectorAll("a") ?? []].flatMap((link) => {
         const heading = document.getElementById(decodeURIComponent(link.hash.slice(1)));
         const links = menus.flatMap((menu) => [...menu.querySelectorAll("a")].filter((item) => item.hash === link.hash));
         return heading ? [{ heading, links }] : [];
     });
     if (!sections.length) return;
 
-    let current, jumped;
+    let current: Section | undefined, jumped: Section | undefined;
     let readTarget = true;
-    let jumpY;
+    let jumpY: number;
     let frame = 0;
     function highlight() {
         frame = 0;
@@ -44,7 +46,7 @@
     window.addEventListener("pageshow", followTarget, { once: true });
     for (const menu of menus) {
         if (menu instanceof HTMLDetailsElement) menu.setAttribute("data-sticky", "");
-        menu.addEventListener("click", (event) => {
+        (menu as HTMLElement).addEventListener("click", (event) => {
             if (!(event.target instanceof HTMLAnchorElement) || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             if (menu instanceof HTMLDetailsElement) menu.open = false;
             followTarget();

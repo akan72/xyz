@@ -5,7 +5,7 @@
 html { font-family: Georgia, "Times New Roman", serif; }
 body, button, input, select, textarea { font-family: inherit; }
 
-/* Colors. theme.js sets <html data-theme> to the saved or system theme. */
+/* Colors. theme.ts sets <html data-theme> to the saved or system theme. */
 :root {
     color-scheme: light;
     --bg: #f4f4f4;
@@ -71,11 +71,11 @@ main :is(h1, h2):has(+ .section-subtext) { margin-bottom: 0.25em; }
     :root:not([data-theme="light"]) .button:hover { border-color: #9a9a9a; }
 }
 
-/* page-navigation.js fades the outgoing page out over the incoming one */
+/* page-navigation.ts fades the outgoing page out over the incoming one */
 .page-shell { position: relative; }
 .page-shell > [data-outgoing-page] { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; background: var(--bg); z-index: 1; }
 
-/* Ordinary page loads (and browsers without page-navigation.js) crossfade
+/* Ordinary page loads (and browsers without page-navigation.ts) crossfade
    with a cross-document view transition. The header stays still and only the
    outgoing page fades. */
 @view-transition { navigation: auto; }

@@ -16,7 +16,7 @@ const LOGO_URL = '/assets/xyz-logo/xyz-currentcolor.svg'; // in public/, served 
 
 // Palettes from public/assets/xyz-logo/README.md, cycled in order. Light has no yellow: it
 // can't reach readable contrast on the light background.
-const THEMES = {
+const THEMES: Record<string, { background: string; palette: string[] }> = {
     dark: {
         background: '#111214',
         palette: ['#45D66B', '#3CE6FF', '#FF4FD8', '#FF4D4D', '#FFE14D', '#FF8A3D', '#A98BFF'],
@@ -31,17 +31,17 @@ const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'whe
 // Input inside the mingus map (site/components/MingusEmbed.astro) never reaches
 // this page's listeners, so its ?embed mode posts this message instead.
 const FRAME_ACTIVITY = { origin: 'https://alexkan.xyz', type: 'mingus:activity' };
-const AXES = ['x', 'y'];
+const AXES = ['x', 'y'] as const;
 
 const darkMode = matchMedia('(prefers-color-scheme: dark)');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-let overlay, logo, fade;
+let overlay: HTMLDivElement, logo: HTMLDivElement, fade: Animation;
 let active = false;
 let still = false;
-let idleTimer, colorTimer, frame, last;
+let idleTimer: ReturnType<typeof setTimeout> | undefined, colorTimer: ReturnType<typeof setInterval> | undefined, frame: number, last: number | undefined;
 let colorIndex = 0;
-let heldKey = null;
+let heldKey: string | null = null;
 const pos = { x: 0, y: 0 };
 const vel = { x: 0, y: 0 };
 const max = { x: 0, y: 0 };
@@ -65,7 +65,7 @@ async function init() {
     logo = document.createElement('div');
     logo.style.cssText = 'position: absolute; top: 0; left: 0; width: min(180px, 28vw, 60vh); will-change: transform;';
     logo.innerHTML = await res.text();
-    logo.firstElementChild.style.cssText = 'display: block; width: 100%; height: auto;';
+    (logo.firstElementChild as SVGElement).style.cssText = 'display: block; width: 100%; height: auto;';
 
     overlay.append(logo);
     document.body.append(overlay);
@@ -83,7 +83,7 @@ async function init() {
         if (!active) resetIdleTimer();
     });
     darkMode.addEventListener('change', paint);
-    // Follow the page's theme switch (see theme.js), not just the OS setting
+    // Follow the page's theme switch (see theme.ts), not just the OS setting
     new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     reducedMotion.addEventListener('change', () => {
         if (active) {
@@ -111,14 +111,14 @@ function resetIdleTimer() {
     if (!document.hidden) idleTimer = setTimeout(start, IDLE_MS);
 }
 
-function onActivity(e) {
+function onActivity(e: Event) {
     // Content changing under a still cursor can fire a mousemove that isn't input.
-    if (e.type === 'mousemove' && e.movementX === 0 && e.movementY === 0) return;
+    if (e.type === 'mousemove' && (e as MouseEvent).movementX === 0 && (e as MouseEvent).movementY === 0) return;
     if (active) dismiss(e);
     resetIdleTimer();
 }
 
-function onFrameActivity(e) {
+function onFrameActivity(e: MessageEvent) {
     // While the saver is up it covers the frame, so a message then is a late one.
     if (e.origin === FRAME_ACTIVITY.origin && e.data?.type === FRAME_ACTIVITY.type && !active) resetIdleTimer();
 }
@@ -135,16 +135,16 @@ function start() {
     fade = overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'ease-out' });
 }
 
-function dismiss(e) {
+function dismiss(e: Event | { type: 'navigation' }) {
     active = false;
     stopMotion();
     fade.cancel();
     if (e.type === 'keydown') {
         // Swallow the key that woke the screensaver so it can't follow a focused
         // link or press a focused button. onHeldKey swallows its repeats and keyup.
-        heldKey = e.code;
-        e.preventDefault();
-        e.stopImmediatePropagation();
+        heldKey = (e as KeyboardEvent).code;
+        (e as KeyboardEvent).preventDefault();
+        (e as KeyboardEvent).stopImmediatePropagation();
     }
     if (e.type === 'mousedown') {
         // Go invisible now, but stay in place until the button is released so
@@ -158,7 +158,7 @@ function dismiss(e) {
     }
 }
 
-function onHeldKey(e) {
+function onHeldKey(e: KeyboardEvent) {
     if (e.code !== heldKey || !(e.repeat || e.type === 'keyup')) return;
     if (e.type === 'keyup') heldKey = null;
     e.preventDefault();
@@ -186,7 +186,7 @@ function stopMotion() {
     clearInterval(colorTimer);
 }
 
-function step(now) {
+function step(now: number) {
     last ??= now;
     // Time-based so the speed is the same at any refresh rate. Capped so a
     // stalled or backgrounded tab doesn't make the logo jump.
@@ -225,7 +225,7 @@ function draw() {
     logo.style.transform = `translate(${pos.x}px, ${pos.y}px)`;
 }
 
-// The page's theme when it sets one on <html data-theme> (theme.js), otherwise the OS setting.
+// The page's theme when it sets one on <html data-theme> (theme.ts), otherwise the OS setting.
 function currentTheme() {
     const theme = document.documentElement.dataset.theme ?? (darkMode.matches ? 'dark' : 'light');
     return THEMES[theme] ?? THEMES.light;
@@ -247,6 +247,6 @@ function nextColor() {
     paint();
 }
 
-function clamp(value, lo, hi) {
+function clamp(value: number, lo: number, hi: number) {
     return Math.min(Math.max(value, lo), hi);
 }

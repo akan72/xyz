@@ -30,7 +30,7 @@ export default defineConfig({
         // site/pages/ideology.astro -> dist/ideology.html, served at /ideology
         format: "file",
         // Put each page's CSS in a <style> in its <head>: one fewer request
-        // per page, and page-navigation.js swaps those when it changes pages
+        // per page, and page-navigation.ts swaps those when it changes pages
         inlineStylesheets: "always",
     },
     // Page-only development uses the deployed Worker for the random-cig images.

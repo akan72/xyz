@@ -4,7 +4,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const observer = 'IntersectionObserver' in window
     ? new IntersectionObserver(entries => {
         for (const entry of entries) {
-            const video = entry.target;
+            const video = entry.target as HTMLVideoElement;
             if (entry.isIntersecting && !reducedMotion.matches) video.play().catch(() => {});
             else video.pause();
         }
@@ -12,7 +12,7 @@ const observer = 'IntersectionObserver' in window
     : null;
 
 function observeVideos() {
-    for (const video of document.querySelectorAll('video[data-autoplay-visible]:not([data-video-observed])')) {
+    for (const video of document.querySelectorAll<HTMLVideoElement>('video[data-autoplay-visible]:not([data-video-observed])')) {
         video.dataset.videoObserved = '';
         if (reducedMotion.matches) {
             video.controls = true;

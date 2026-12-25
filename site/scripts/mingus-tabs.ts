@@ -6,25 +6,25 @@
 // click. Until the tab is selected the frame sits in its hidden panel, which
 // keeps it out of the focus order, and the framed page skips its own focus
 // under ?embed, so a prewarmed frame neither takes focus nor scrolls the page.
-// Listens on the document so it also works when page-navigation.js brings the
+// Listens on the document so it also works when page-navigation.ts brings the
 // projects page in without a reload.
 const SIDE_BY_SIDE = '(min-width: 860px)';
 const media = typeof matchMedia === 'function' ? matchMedia(SIDE_BY_SIDE) : null;
 const isSideBySide = () => Boolean(media?.matches);
-const tabAt = target => target.closest?.('.mingus-embed [role="tab"]');
-const panelOf = tab => tab.closest('.mingus-embed').querySelector('#' + tab.getAttribute('aria-controls'));
-const activeStage = () => document.querySelector('main:not([data-outgoing-page]) .mingus-embed .stage');
+const tabAt = (target: EventTarget | null) => (target as Element).closest?.<HTMLElement>('.mingus-embed [role="tab"]');
+const panelOf = (tab: Element) => tab.closest('.mingus-embed')!.querySelector<HTMLElement>('#' + tab.getAttribute('aria-controls'));
+const activeStage = () => document.querySelector<HTMLElement>('main:not([data-outgoing-page]) .mingus-embed .stage');
 
-function addFrame(panel) {
+function addFrame(panel: HTMLElement | null) {
     if (!panel?.dataset?.src || panel.querySelector('iframe')) return;
     const frame = document.createElement('iframe');
     frame.src = panel.dataset.src;
-    frame.title = panel.dataset.title;
+    frame.title = panel.dataset.title!;
     frame.referrerPolicy = 'no-referrer';
     panel.append(frame);
 }
 
-function loadVisiblePanels(stage) {
+function loadVisiblePanels(stage: Element) {
     addFrame(stage.querySelector('#mingus-panel-map'));
     if (isSideBySide()) addFrame(stage.querySelector('#mingus-panel-sql'));
 }
@@ -35,7 +35,7 @@ function syncLayout() {
     const figure = stage.closest('.mingus-embed');
     if (isSideBySide()) {
         for (const id of ['#mingus-panel-map', '#mingus-panel-sql']) {
-            const panel = stage.querySelector(id);
+            const panel = stage.querySelector<HTMLElement>(id);
             if (panel) panel.hidden = false;
         }
         if (stageVisible) loadVisiblePanels(stage);
@@ -48,17 +48,17 @@ function syncLayout() {
     }
 }
 
-function select(tab) {
-    for (const other of tab.parentElement.querySelectorAll('[role="tab"]')) {
+function select(tab: HTMLElement) {
+    for (const other of tab.parentElement!.querySelectorAll<HTMLElement>('[role="tab"]')) {
         const on = other === tab;
         other.setAttribute('aria-selected', String(on));
         other.tabIndex = on ? 0 : -1;
-        panelOf(other).hidden = !on;
+        panelOf(other)!.hidden = !on;
     }
     addFrame(panelOf(tab));
 }
 
-let mapObserver;
+let mapObserver: IntersectionObserver | undefined;
 let stageVisible = false;
 function observeMap() {
     mapObserver?.disconnect();
@@ -97,7 +97,7 @@ document.addEventListener('click', event => {
 document.addEventListener('keydown', event => {
     const tab = tabAt(event.target);
     if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]')];
+    const tabs = [...tab.parentElement!.querySelectorAll<HTMLElement>('[role="tab"]')];
     const i = tabs.indexOf(tab);
     const next = tabs[event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
         : (i + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];

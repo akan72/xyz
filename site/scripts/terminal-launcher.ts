@@ -88,7 +88,7 @@ function mount(figure: HTMLElement): Terminal {
     return terminal;
 }
 
-// Stops terminals on the page page-navigation.js is fading out, and mounts the incoming page's
+// Stops terminals on the page page-navigation.ts is fading out, and mounts the incoming page's
 function mountAll() {
     for (const terminal of terminals) {
         if (!terminal.figure.isConnected || terminal.figure.closest("[data-outgoing-page]")) {

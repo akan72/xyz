@@ -9,8 +9,8 @@
     "dev": "astro dev --ignore-lock",
     "check": "astro check",
     "build": "astro build",
-    "vesta:demo": "node scripts/update-vesta-demo.mjs",
-    "test": "node --test 'scripts/*.test.ts' scripts/test_*.cjs"
+    "vesta:demo": "node scripts/update-vesta-demo.ts",
+    "test": "node --test 'scripts/*.test.ts'"
   },
   "dependencies": {
     "@astrojs/markdown-satteri": "0.4.2",

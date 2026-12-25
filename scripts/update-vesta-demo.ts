@@ -30,7 +30,7 @@ try {
     writeFileSync(join(root, "site/generated/vesta-demo.html"), html);
     console.log("Updated site/generated/vesta-demo.html from vesta --demo.");
 } catch (error) {
-    console.error(error.message);
+    console.error((error as Error).message);
     process.exitCode = 1;
 } finally {
     rmSync(temporary, { recursive: true, force: true });

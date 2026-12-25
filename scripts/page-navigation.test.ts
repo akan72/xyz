@@ -1,28 +1,38 @@
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const source = fs.readFileSync(require('node:path').join(__dirname, '../site/scripts/page-navigation.js'), 'utf8');
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readScript } from './read-script.ts';
+
+const source = readScript('page-navigation');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 // A small DOM fixture exercises the real navigation controller, not a second router.
+type Handlers = Record<string, (event: object) => void>;
+interface ClickEvent { target: object; button: number; detail: number; defaultPrevented?: boolean; preventDefault(): void }
+interface Entry { state: object; url: string }
+
 function app(reduced = false) {
-  const events = {}, browserEvents = {}, requests = [], animations = [], assigned = [];
+  const events: Handlers = {}, browserEvents: Handlers = {}, assigned: string[] = [];
+  const requests: { url: string; resolve(response: object): void; reject(error: Error): void }[] = [];
+  const animations: { finish(): void }[] = [];
   let counter = 0, mounts = 0, disposals = 0;
   class Element {
-    constructor(tag) { this.tag = tag; this.children = []; this.dataset = {}; this.attrs = {}; }
-    append(el) { el.remove(); this.children.push(el); el.parent = this; }
-    before(el) { const siblings = this.parent.children; siblings.splice(siblings.indexOf(this), 0, el); el.parent = this.parent; }
+    tag: string; children: Element[]; dataset: Record<string, string>; attrs: Record<string, string>;
+    parent?: Element | null; links?: Element[]; path?: string;
+    href = ''; target = ''; closest: (selector: string) => Element | null = () => null;
+    constructor(tag: string) { this.tag = tag; this.children = []; this.dataset = {}; this.attrs = {}; }
+    append(el: Element) { el.remove(); this.children.push(el); el.parent = this; }
+    before(el: Element) { const siblings = this.parent!.children; siblings.splice(siblings.indexOf(this), 0, el); el.parent = this.parent; }
     remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
-    setAttribute(k, v) { this.attrs[k] = v; }
-    getAttribute(k) { return this.attrs[k]; }
-    removeAttribute(k) { delete this.attrs[k]; }
-    hasAttribute(k) { return Object.hasOwn(this.attrs, k); }
+    setAttribute(k: string, v: string) { this.attrs[k] = v; }
+    getAttribute(k: string) { return this.attrs[k]; }
+    removeAttribute(k: string) { delete this.attrs[k]; }
+    hasAttribute(k: string) { return Object.hasOwn(this.attrs, k); }
     focus() { document.focused = this; }
-    querySelectorAll(selector) { return selector === 'a' ? this.links || [] : []; }
-    querySelector() { return null; }
+    querySelectorAll(selector: string): Element[] { return selector === 'a' ? this.links || [] : []; }
+    querySelector(_selector: string): Element | null { return null; }
     animate() {
-      let resolve, reject;
+      let resolve: (value?: unknown) => void, reject: (error: Error) => void;
       const animation = { finished: new Promise((yes, no) => { resolve = yes; reject = no; }), cancel() { reject(new Error('cancelled')); }, finish: () => resolve() };
       animations.push(animation);
       return animation;
@@ -34,7 +44,7 @@ function app(reduced = false) {
   });
   // Page.astro renders <main> inside .page-shell, so the script never moves it
   const shell = new Element('div');
-  shell.querySelector = selector => selector === ':scope > main' ? shell.children.find(el => el.tag === 'main') || null : null;
+  shell.querySelector = (selector: string) => selector === ':scope > main' ? shell.children.find(el => el.tag === 'main') || null : null;
   body.append(header); body.append(shell); shell.append(initialMain);
   const initialStyle = new Element('style');
   head.append(initialStyle);
@@ -42,30 +52,32 @@ function app(reduced = false) {
   const pageStyles = () => head.children.filter(el => el.tag === 'style' && Object.hasOwn(el.dataset, 'pageStyle'));
   const document = {
     body, head, title: 'Main',
-    querySelector(selector) { if (selector === '.site-header') return header; if (selector === '.page-shell') return shell; if (selector === 'main') return mains()[0]; return null; },
-    querySelectorAll(selector) { if (selector === 'head > style') return [initialStyle]; return pageStyles(); },
-    createElement: tag => new Element(tag),
-    importNode(el) { const copy = new Element(el.tag); copy.path = el.path; copy.dataset = { ...el.dataset }; return copy; },
-    addEventListener: (name, fn) => { events[name] = fn; },
-    dispatchEvent: event => { document.lastEvent = event.type; document.transitionAtNavigated = context.window.__pageTransitionFinished; },
+    focused: undefined as Element | undefined, lastEvent: '', transitionAtNavigated: undefined as Promise<unknown> | undefined,
+    querySelector(selector: string): Element | null { if (selector === '.site-header') return header; if (selector === '.page-shell') return shell; if (selector === 'main') return mains()[0]; return null; },
+    querySelectorAll(selector: string) { if (selector === 'head > style') return [initialStyle]; return pageStyles(); },
+    createElement: (tag: string) => new Element(tag),
+    importNode(el: Element) { const copy = new Element(el.tag); copy.path = el.path; copy.dataset = { ...el.dataset }; return copy; },
+    addEventListener: (name: string, fn: Handlers[string]) => { events[name] = fn; },
+    dispatchEvent: (event: Event) => { document.lastEvent = event.type; document.transitionAtNavigated = context.window.__pageTransitionFinished; },
   };
-  const location = new URL('https://example.test/');
-  location.assign = url => assigned.push(url);
-  location.reload = () => assigned.push(location.href);
-  const history = { state: { unrelated: 'preserved' }, entries: [], replaceState(state) { this.state = state; }, pushState(state, _, url) { this.state = state; this.entries.push({ state, url }); location.href = url; } };
+  const location = Object.assign(new URL('https://example.test/'), {
+    assign: (url: string) => { assigned.push(url); },
+    reload: () => { assigned.push(location.href); },
+  });
+  const history = { state: { unrelated: 'preserved' } as Record<string, unknown>, entries: [] as Entry[], replaceState(state: Record<string, unknown>) { this.state = state; }, pushState(state: Record<string, unknown>, _: string, url: string) { this.state = state; this.entries.push({ state, url }); location.href = url; } };
   const context = vm.createContext({
     document, location, history, URL, Event, AbortController,
     crypto: { randomUUID: () => String(++counter) }, scrollX: 0, scrollY: 0,
-    scrollTo: pos => { context.scrollX = pos.left; context.scrollY = pos.top; },
+    scrollTo: (pos: { left: number; top: number }) => { context.scrollX = pos.left; context.scrollY = pos.top; },
     matchMedia: () => ({ matches: reduced }), setTimeout: () => 1, clearTimeout() {},
-    addEventListener: (name, fn) => { browserEvents[name] = fn; },
+    addEventListener: (name: string, fn: Handlers[string]) => { browserEvents[name] = fn; },
     window: { xyzMountProjects() { mounts++; context.window.xyzDisposeProjects = () => { disposals++; }; }, xyzPauseProjects() {} },
-    fetch: url => new Promise((resolve, reject) => requests.push({ url, resolve, reject })),
+    fetch: (url: string) => new Promise((resolve, reject) => requests.push({ url, resolve, reject })),
     DOMParser: class {
-      parseFromString(path) {
+      parseFromString(path: string) {
         const main = new Element('main'); main.path = path;
         const style = new Element('style');
-        return { title: path, head: { querySelectorAll: () => [] }, querySelector: selector => selector === 'main' ? main : header, querySelectorAll: () => [style] };
+        return { title: path, head: { querySelectorAll: () => [] }, querySelector: (selector: string) => selector === 'main' ? main : header, querySelectorAll: () => [style] };
       }
     },
   });
@@ -75,19 +87,19 @@ function app(reduced = false) {
     header, initialMain, body, head, document, history, location, requests, assigned, mains, pageStyles,
     get position() { return [context.scrollX, context.scrollY]; },
     get mounts() { return mounts; }, get disposals() { return disposals; },
-    click(path, extra = {}) {
-      const link = header.links.find(link => new URL(link.href).pathname === path) || { href: 'https://elsewhere.test/', hasAttribute: () => false, closest() { return this; } };
-      const event = { target: link, button: 0, detail: 1, preventDefault() { this.defaultPrevented = true; }, ...extra };
+    click(path: string, extra = {}) {
+      const link = header.links!.find(link => new URL(link.href).pathname === path) || { href: 'https://elsewhere.test/', hasAttribute: () => false, closest() { return this; } };
+      const event: ClickEvent = { target: link, button: 0, detail: 1, preventDefault() { this.defaultPrevented = true; }, ...extra };
       events.click(event); return event;
     },
-    fire(type, path) {
-      const link = header.links.find(link => new URL(link.href).pathname === path);
+    fire(type: string, path: string) {
+      const link = header.links!.find(link => new URL(link.href).pathname === path);
       events[type]({ target: link });
     },
-    respond(path, ok = true) { requests.find(r => new URL(r.url).pathname === path).resolve({ ok, url: 'https://example.test' + path, headers: { get: () => 'text/html' }, text: async () => path }); },
+    respond(path: string, ok = true) { requests.find(r => new URL(r.url).pathname === path)!.resolve({ ok, url: 'https://example.test' + path, headers: { get: () => 'text/html' }, text: async () => path }); },
     async settle() { animations.splice(0).forEach(a => a.finish()); await flush(); },
-    async back(path, state) { location.href = 'https://example.test' + path; browserEvents.popstate({ state }); await flush(); },
-    scroll(x, y) { context.scrollX = x; context.scrollY = y; },
+    async back(path: string, state: object) { location.href = 'https://example.test' + path; browserEvents.popstate({ state }); await flush(); },
+    scroll(x: number, y: number) { context.scrollX = x; context.scrollY = y; },
   };
 }
 
@@ -99,7 +111,7 @@ test('header and controls remain the same nodes while content, title, and URL ch
   assert.equal(a.header.links, links);
   assert.equal(a.document.title, '/writing');
   assert.equal(a.location.pathname, '/writing');
-  assert.equal(a.header.links[1].attrs['aria-current'], 'page');
+  assert.equal(a.header.links![1].attrs['aria-current'], 'page');
   assert.equal(a.history.state.unrelated, 'preserved');
   assert.equal(a.document.lastEvent, 'xyz:navigated');
   await a.settle();
@@ -173,7 +185,7 @@ test('window.__pageTransitionFinished is set before xyz:navigated fires', async 
   await flush();
   assert.equal(typeof a.document.transitionAtNavigated?.then, 'function');
   let settled = false;
-  a.document.transitionAtNavigated.then(() => { settled = true; });
+  a.document.transitionAtNavigated!.then(() => { settled = true; });
   await flush();
   assert.equal(settled, false);
   await a.settle();
