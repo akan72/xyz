@@ -46,7 +46,7 @@ const markdownCopy = path === "/" ? "/index.md" : `${path}.md`;
         <script src="../scripts/lazy-video.js"></script>
         <script src="../scripts/repo-figure.ts"></script>
         <script src="../scripts/terminal-launcher.ts"></script>
-        <script type="speculationrules" is:inline>{"prefetch":[{"where":{"href_matches":"/writing/*"},"eagerness":"moderate"}]}</script>
+        <script type="speculationrules" is:inline>{"prefetch":[{"where":{"and":[{"href_matches":"/writing/*"},{"not":{"href_matches":"/writing/*.pdf"}}]},"eagerness":"moderate"}]}</script>
         <slot name="head" />
     </head>
     <body>

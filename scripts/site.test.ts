@@ -341,6 +341,18 @@ describe("/writing", () => {
         }
     });
 
+    test("every published post links to its PDF, which is left out of the Markdown", () => {
+        for (const file of published) {
+            const slug = `writing/${file.replace(/\.mdx?$/, "")}`;
+            const link = doc(`${slug}.html`).querySelector("article a[download]");
+            assert.equal(link?.text, "Export as PDF", file);
+            assert.equal(link?.getAttribute("href"), `/${slug}.pdf`, file);
+            assert.equal(readFileSync(`dist/${slug}.pdf`).subarray(0, 5).toString(), "%PDF-", file);
+            assert.ok(!dist(`${slug}.md`).includes("Export as PDF"), file);
+            assert.ok(dist("_headers").includes(`/${slug}.pdf\n  Link: <${SITE_URL}/${slug}>; rel="canonical"`), file);
+        }
+    });
+
     test("the index links every published post", () => {
         const links = doc("writing.html").querySelectorAll("main li a").filter((a) => !a.closest(".case-studies")).map((a) => a.getAttribute("href"));
         assert.deepEqual(links.sort(), published.map((f) => `/writing/${f.replace(/\.mdx?$/, "")}`).sort());

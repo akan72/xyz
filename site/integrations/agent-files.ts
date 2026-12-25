@@ -51,7 +51,7 @@ export function readPage(html: string, path: string, site: URL): Page | undefine
     const main = doc.querySelector("main") ?? doc.querySelector("body")!;
     // Leave out controls, post navigation, the live figure, anything hidden, and the homepage's
     // "Last updated" line (the copy's Source line already gives the date)
-    main.querySelectorAll('script, style, button, canvas, .last-updated, [data-post-contents], [hidden], [aria-hidden="true"]').forEach((el) => el.remove());
+    main.querySelectorAll('script, style, button, canvas, .last-updated, [data-post-contents], a[download], [hidden], [aria-hidden="true"]').forEach((el) => el.remove());
     // The title is the copy's H1, so drop a heading that repeats it
     const heading = main.querySelector("h1, h2");
     if (heading?.text.trim().toLowerCase() === title.toLowerCase()) heading.remove();

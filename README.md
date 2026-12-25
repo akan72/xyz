@@ -156,6 +156,17 @@ and the build leaves it out entirely. Published posts are listed on
 `/writing`, newest first, and get a Markdown copy, an `llms.txt` entry under
 "Writing" and a sitemap entry, like every page.
 
+Each post has an "Export as PDF" link. The build typesets the post to
+`/writing/my-post.pdf` with [Typst](https://typst.app/) (`tools/post-pdfs/`, a
+Rust program with its own `Cargo.lock`; `template.typ` is the look). PDFs are
+only ever made at build time, so no request can start one, and they are served
+as static assets without invoking the Worker (`run_worker_first` in
+`wrangler.toml`). The first build compiles Typst, which takes several minutes;
+later ones reuse it, and CI caches the finished program. HTML the program can't typeset, like an interactive
+figure, fails the build: teach `tools/post-pdfs/src/markup.rs` about it.
+Animated images show their last frame. `npm run dev` doesn't make PDFs, so the
+link is a 404 there.
+
 MDX can embed components, such as an interactive figure: put the component
 in `site/components/`, then import and use it in the post:
 

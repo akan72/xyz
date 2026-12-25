@@ -197,6 +197,13 @@ test("every static file remains available with unchanged content", async () => {
         assert.equal(response.status, 200, file);
         assert.deepEqual(Buffer.from(await response.arrayBuffer()), content(file), file);
         if (file.endsWith(".md")) assert.equal(mediaType(response), "text/markdown", file);
+        if (file.endsWith(".pdf")) {
+            assert.equal(mediaType(response), "application/pdf", file);
+            assert.equal(response.headers.get("cache-control"), "public, max-age=3600, stale-while-revalidate=86400", file);
+            // A query string gets the same file: it can't ask for a new one
+            const again = await request(`/${file}?x=1`, "*/*", "GET", { "If-None-Match": response.headers.get("etag")! });
+            assert.equal(again.status, 304, file);
+        }
         count++;
     }
     console.log(`Verified ${pages.length} pages and ${count} static files over HTTP`);

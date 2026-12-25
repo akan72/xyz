@@ -3,6 +3,7 @@ import mdx from "@astrojs/mdx";
 import { defineConfig } from "astro/config";
 import { defineHastPlugin } from "satteri";
 import agentFiles from "./site/integrations/agent-files.ts";
+import postPdfs from "./site/integrations/post-pdfs.ts";
 import { markdownImages } from "./site/lib/markdown-images.ts";
 
 // Links in Markdown (project descriptions) to other sites open in a new tab,
@@ -54,5 +55,6 @@ export default defineConfig({
                 : path.startsWith("/writing/") ? [`site/content/writing/${path.slice("/writing/".length)}.md`, `site/content/writing/${path.slice("/writing/".length)}.mdx`, "site/layouts/Post.astro"]
                 : [],
         }),
+        postPdfs(),
     ],
 });
