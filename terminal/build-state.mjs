@@ -62,7 +62,8 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     emulator.stop();
     const state = new Uint8Array(await emulator.save_state());
     writeFileSync(dir + "state.bin", state);
-    execFileSync("zstd", ["-19", "-f", "-q", "--rm", dir + "state.bin"]);
+    // Without a block size, level 19 compresses a state this small on one core.
+    execFileSync("zstd", ["-19", "-T0", "-B32MiB", "-f", "-q", "--rm", dir + "state.bin"]);
     console.log(`Saved ${(state.length / 1e6).toFixed(0)} MB state to ${dir}state.bin.zst`);
     emulator.destroy();
 });
