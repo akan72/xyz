@@ -7,6 +7,10 @@ WORK=$(mktemp -d)
 container=
 jobs=()
 cleanup() {
+    # A failed conversion can leave the background scanner running.
+    if [[ -s "$WORK/scan.cid" ]]; then
+        docker rm -f "$(cat "$WORK/scan.cid")" >/dev/null 2>&1 || true
+    fi
     if (( ${#jobs[@]} )); then
         kill "${jobs[@]}" 2>/dev/null || true
         wait "${jobs[@]}" 2>/dev/null || true
@@ -25,7 +29,7 @@ tar -f "$WORK/rootfs.tar" --delete .dockerenv || true
 
 # The scan only reads the exported image, so it runs beside the conversion. The
 # script waits for it before anything reaches public/.
-docker run --rm --network none -v "$WORK/rootfs.tar:/rootfs.tar:ro" -v "$PWD/gitleaks.toml:/gitleaks.toml:ro" \
+docker run --rm --cidfile "$WORK/scan.cid" --network none -v "$WORK/rootfs.tar:/rootfs.tar:ro" -v "$PWD/gitleaks.toml:/gitleaks.toml:ro" \
     --entrypoint sh "$GITLEAKS" -ec '
         mkdir /scan && tar -xf /rootfs.tar -C /scan
         if [ -n "$(find /scan/home /scan/root \( -name .ssh -o -name .gnupg -o -name .aws -o -name .netrc -o -name ".*history" -o -name "id_ed25519*" -o -name "id_rsa*" \) -print -quit)" ]; then
