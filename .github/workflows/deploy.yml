@@ -119,9 +119,10 @@ jobs:
       # The Worker Preview workflow tests
       - run: python3 -m unittest discover -s scripts
 
+  # Run alongside site once its shared verification tools are cached.
   endpoints:
     name: HTTP endpoints (local Worker)
-    needs: [rust, site]
+    needs: site-files
     runs-on: ubuntu-latest
     env:
       SITE_FILES_BIN: site-files-bin/site-files
