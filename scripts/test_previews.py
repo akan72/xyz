@@ -275,7 +275,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("ignore-scripts=true", (ROOT / ".npmrc").read_text().splitlines())
 
     def test_deploy_job_builds_nothing_and_ships_the_tested_build(self):
-        workflow = DEPLOY.read_text()
+        # Comments may name a build command; only the steps matter here.
+        workflow = re.sub(r"^\s*#.*\n", "", DEPLOY.read_text(), flags=re.M)
         endpoints = workflow.split("  endpoints:\n", 1)[1].split("  deploy:\n", 1)[0]
         deploy = workflow.split("  deploy:\n", 1)[1]
         self.assertIn("actions/upload-artifact@", endpoints)

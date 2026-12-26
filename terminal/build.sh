@@ -5,7 +5,16 @@ cd "$(dirname "$0")"
 OUT=../public/terminal-assets
 WORK=$(mktemp -d)
 container=
+jobs=()
 cleanup() {
+    # A failed conversion can leave the background scanner running.
+    if [[ -s "$WORK/scan.cid" ]]; then
+        docker rm -f "$(cat "$WORK/scan.cid")" >/dev/null 2>&1 || true
+    fi
+    if (( ${#jobs[@]} )); then
+        kill "${jobs[@]}" 2>/dev/null || true
+        wait "${jobs[@]}" 2>/dev/null || true
+    fi
     if [[ -n "$container" ]]; then docker rm "$container" >/dev/null; fi
     rm -rf "$WORK"
 }
@@ -18,7 +27,9 @@ container=$(docker create --platform linux/386 --network none xyz-terminal)
 docker export "$container" -o "$WORK/rootfs.tar"
 tar -f "$WORK/rootfs.tar" --delete .dockerenv || true
 
-docker run --rm --network none -v "$WORK/rootfs.tar:/rootfs.tar:ro" -v "$PWD/gitleaks.toml:/gitleaks.toml:ro" \
+# The scan only reads the exported image, so it runs beside the conversion. The
+# script waits for it before anything reaches public/.
+docker run --rm --cidfile "$WORK/scan.cid" --network none -v "$WORK/rootfs.tar:/rootfs.tar:ro" -v "$PWD/gitleaks.toml:/gitleaks.toml:ro" \
     --entrypoint sh "$GITLEAKS" -ec '
         mkdir /scan && tar -xf /rootfs.tar -C /scan
         if [ -n "$(find /scan/home /scan/root \( -name .ssh -o -name .gnupg -o -name .aws -o -name .netrc -o -name ".*history" -o -name "id_ed25519*" -o -name "id_rsa*" \) -print -quit)" ]; then
@@ -27,13 +38,15 @@ docker run --rm --network none -v "$WORK/rootfs.tar:/rootfs.tar:ro" -v "$PWD/git
         fi
         find /scan -type l -delete
         gitleaks dir --no-banner --redact=100 --max-archive-depth 2 --config /gitleaks.toml /scan
-    '
+    ' > "$WORK/scan.log" 2>&1 &
+scan=$!
+jobs+=("$scan")
 
 mkdir -p "$WORK/assets/flat"
 # Use the packers from the same upstream revision as the locked v86 runtime.
 V86_TOOLS=https://raw.githubusercontent.com/copy/v86/315b2b0b758703ef0e6cc7b4088d6068f83f3c20/tools
 for script in fs2json.py copy-to-sha256.py; do
-    curl -fsSL "$V86_TOOLS/$script" -o "$WORK/$script"
+    curl -fsSL --retry 5 --retry-all-errors "$V86_TOOLS/$script" -o "$WORK/$script"
 done
 sha256sum -c <<EOF
 546b0ce7d0b172fa855587209318a8d473bce6de23fa327ceeb5b6c115fda23f  $WORK/fs2json.py
@@ -48,14 +61,37 @@ cp v86-bios/seabios.bin v86-bios/vgabios.bin "$WORK/assets/"
 
 NERD_FONTS=v3.4.0
 NERD_FONTS_SHA256=8e617904b980fe3648a4b116808788fe50c99d2d495376cb7c0badbd8a564c47
-curl -fsSL "https://github.com/ryanoasis/nerd-fonts/releases/download/$NERD_FONTS/NerdFontsSymbolsOnly.zip" -o "$WORK/symbols.zip"
+curl -fsSL --retry 5 --retry-all-errors "https://github.com/ryanoasis/nerd-fonts/releases/download/$NERD_FONTS/NerdFontsSymbolsOnly.zip" -o "$WORK/symbols.zip"
 echo "$NERD_FONTS_SHA256  $WORK/symbols.zip" | sha256sum -c -
 unzip -q "$WORK/symbols.zip" SymbolsNerdFontMono-Regular.ttf -d "$WORK/assets"
 unzip -p "$WORK/symbols.zip" LICENSE > "$WORK/assets/nerd-fonts-license.txt"
 python3 subset-icons.py "$WORK/rootfs.tar" "$WORK/assets/SymbolsNerdFontMono-Regular.ttf"
 
 node build-state.ts "$WORK/assets"
-node build-packs.ts "$WORK/assets"
+
+# Record the packs and check the restored demo at once, each in its own VM.
+declare -A tasks
+for task in record layout slots; do
+    node build-packs.ts "$WORK/assets" "$task" "$WORK/quiet" > "$WORK/$task.log" 2>&1 &
+    tasks[$task]=$!
+    jobs+=("$!")
+done
+tasks[scan]=$scan
+failed=0
+for task in scan record slots layout; do
+    # The other VMs have stopped, so the layout check can time the editors.
+    if [[ "$task" == layout ]]; then touch "$WORK/quiet"; fi
+    status=0
+    wait "${tasks[$task]}" || status=$?
+    echo "----- $task (exit $status, ${SECONDS}s) -----"
+    cat "$WORK/$task.log"
+    if (( status )); then failed=1; fi
+done
+jobs=()
+if (( failed )); then
+    echo "The secret scan, pack recording or demo checks failed" >&2
+    exit 1
+fi
 rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json"
 
 mkdir "$WORK/assets/state"
