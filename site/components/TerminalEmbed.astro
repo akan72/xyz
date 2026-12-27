@@ -1,6 +1,6 @@
 ---
-// The dotfiles terminal: a Start button that opens /terminal-embed, a
-// sandboxed frame that boots the offline VM. site/scripts/terminal-launcher.ts
+// The dotfiles terminal: a Start button that opens /terminal-embed, or
+// /terminal-explore in an opaque frame. site/scripts/terminal-launcher.ts
 // runs it (from the page head, so it also mounts after page-navigation.js
 // swaps pages). /terminal starts it on load; /projects starts it near the viewport.
 import { hasExplorer, terminalShellPartCount, terminalAssetVersion, terminalStatePartCount } from "../lib/terminal-asset-version.ts";
@@ -13,11 +13,16 @@ const { autostart } = Astro.props;
         <button type="button" class="start">Start the terminal</button>
     </div>
     <figcaption>
-        {hasExplorer && autostart === "nearby" ?
-            <span>Explore the files in a Bash simulator. <a href="/terminal?mode=shell">Open Linux with zsh and tmux</a> · <a href="/terminal">Neovim tutorial</a></span> : <>
-        {terminalShellPartCount && autostart === "nearby" &&
-            <span>Quick shell · <a href="/terminal">Open the three-pane Neovim demo</a>. </span>}
-        Linux in <a href="https://github.com/copy/v86" target="_blank">v86</a>, the terminal by <a href="https://github.com/coder/ghostty-web" target="_blank">ghostty-web</a>.</>}
+        {hasExplorer && autostart === "nearby" ? (
+            <span>Explore the files in a Bash simulator. <a href="/terminal?mode=shell">Linux shell</a> · <a href="/terminal">Neovim tutorial</a></span>
+        ) : (
+            <>
+                {terminalShellPartCount && autostart === "nearby" &&
+                    <span>Quick shell · <a href="/terminal">Open the three-pane Neovim demo</a>. </span>}
+                {hasExplorer && <span>Explorer by <a href="https://github.com/vercel-labs/just-bash" target="_blank">just-bash</a>. </span>}
+                Linux in <a href="https://github.com/copy/v86" target="_blank">v86</a> with <a href="https://github.com/coder/ghostty-web" target="_blank">ghostty-web</a>.
+            </>
+        )}
     </figcaption>
 </figure>
 
