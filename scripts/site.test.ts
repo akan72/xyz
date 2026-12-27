@@ -16,7 +16,7 @@ const dist = (name: string) => readFileSync(`dist/${name}`, "utf8");
 assert.ok(existsSync("dist/index.html"), "build the site first: npm run build");
 
 const htmlFiles = readdirSync("dist", { recursive: true, encoding: "utf8" })
-    .filter((f) => f.endsWith(".html") && f !== "terminal-embed.html").sort();
+    .filter((f) => f.endsWith(".html") && f !== "terminal-embed.html" && f !== "terminal-explore.html").sort();
 const doc = (file: string) => parse(dist(file));
 const indexable = htmlFiles.filter((f) => !doc(f).querySelector('meta[name="robots"][content*="noindex"]'));
 

@@ -1,5 +1,5 @@
 ---
-import { terminalShellPartCount } from "../lib/terminal-asset-version.ts";
+import { hasExplorer, terminalShellPartCount } from "../lib/terminal-asset-version.ts";
 import Page from "../layouts/Page.astro";
 import TerminalEmbed from "../components/TerminalEmbed.astro";
 ---
@@ -10,6 +10,7 @@ import TerminalEmbed from "../components/TerminalEmbed.astro";
         running in this tab: zsh with oh-my-zsh, tmux, and Neovim with my plugins. The VM has no network,
         and what you type stays in your browser. Stop the terminal or leave the page to discard your changes.
     </p>
+    {hasExplorer && <p><a href="/terminal?mode=explore" data-astro-reload>Instant dotfiles explorer</a> runs Bash commands on a separate in-memory copy without starting Linux.</p>}
     {terminalShellPartCount && <p class="modes"><a href="/terminal?mode=shell" data-astro-reload>Quick shell</a> · <a href="/terminal" data-astro-reload>Three-pane tutorial</a></p>}
     <TerminalEmbed autostart="immediate" />
 </Page>

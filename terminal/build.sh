@@ -34,6 +34,7 @@ docker run --rm --network none -v "$WORK/rootfs.tar:/rootfs.tar:ro" -v "$PWD/git
     '
 
 mkdir -p "$WORK/assets/flat"
+python3 explore-files.py "$WORK/rootfs.tar" "$WORK/assets/explore.json"
 # Use the packers from the same upstream revision as the locked v86 runtime.
 V86_TOOLS=https://raw.githubusercontent.com/copy/v86/315b2b0b758703ef0e6cc7b4088d6068f83f3c20/tools
 for script in fs2json.py copy-to-sha256.py; do
@@ -77,7 +78,7 @@ for mode in state shell; do
 done
 (
     cd "$WORK/assets"
-    sha256sum state/part-* state/count.json shell/part-* shell/count.json packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
+    sha256sum explore.json state/part-* state/count.json shell/part-* shell/count.json packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
 )
 
 if [[ -n "$(find "$WORK/assets" -type f -size +25M -print -quit)" ]] ||

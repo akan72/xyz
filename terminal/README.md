@@ -6,13 +6,23 @@ inside an opaque-origin sandboxed iframe; the Worker also applies a Content
 Security Policy allowing downloads only from the public terminal asset path.
 Stopping the terminal or leaving the page discards the guest's writes.
 
-The nearby preview on /projects and the /terminal?mode=shell link load a
+The /terminal?mode=shell link and builds without the explorer on /projects load a
 separate one-pane snapshot when the build provides it. This starts in zsh
 with the same dotfiles in tmux. Neovim and vimtutor are available on demand
 and their first launch can take longer. The build checks the compact snapshot
 offline before splitting it into shell parts. Both sets of parts must be
 deployed with the matching pack index and version file. A build with no
 shell manifest uses the original tutorial everywhere.
+
+The Projects preview and /terminal?mode=explore use just-bash in a worker.
+They operate on a disposable in-memory copy of the allowlisted public files
+from the scanned guest. The explorer has no Linux kernel or host process bridge.
+Pipes, basic editing, redirection, directory changes, grep and history work.
+Interactive programs, zsh startup scripts, tmux and Neovim require one of the
+Linux links. Changing modes starts a fresh session. The explorer has its own
+opaque-origin frame with connect-src 'none'. It fetches neither a snapshot
+nor a filesystem pack. Execution limits, a worker timeout and bounded output
+keep expensive commands separate from the parent page.
 
 On /terminal, all three tmux panes start in `~/dotfiles`. The wider left pane runs Neovim's
 original interactive tutorial, offline and without the demo's editor

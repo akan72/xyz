@@ -19,6 +19,8 @@ function allowsAutostart() {
 function mount(figure: HTMLElement): Terminal {
     const button = figure.querySelector("button")!;
     const version = figure.dataset.assetVersion ?? "";
+    const explore = figure.dataset.explorer === "yes" && (figure.dataset.autostart === "nearby" ||
+        new URLSearchParams(location.search).get("mode") === "explore");
     const shell = Boolean(figure.dataset.shellParts) && (figure.dataset.autostart === "nearby" ||
         new URLSearchParams(location.search).get("mode") === "shell");
     const partCount = Number(shell ? figure.dataset.shellParts : figure.dataset.stateParts);
@@ -40,11 +42,11 @@ function mount(figure: HTMLElement): Terminal {
             current.title = "Dotfiles terminal";
             current.setAttribute("sandbox", "allow-scripts");
             current.referrerPolicy = "no-referrer";
-            current.src = shell ? shellEmbedSrc : terminalEmbedSrc;
+            current.src = explore ? "/terminal-explore" : shell ? shellEmbedSrc : terminalEmbedSrc;
             figure.querySelector("figcaption")!.before(current);
             // Fetch public state under the page's origin so it can use the browser
             // cache across new opaque-origin frames. The frame does not choose what to fetch.
-            if (typeof WebAssembly !== "undefined") {
+            if (!explore && typeof WebAssembly !== "undefined") {
                 const controller = download = new AbortController();
                 state = loadState(version, controller.signal, partCount, shell).catch(() => null);
             }
