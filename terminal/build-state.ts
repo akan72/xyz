@@ -16,6 +16,7 @@ const seconds = () => ((Date.now() - started) / 1000).toFixed(1);
 
 const shell = process.argv[3] === "--shell";
 const outputFile = dir + (shell ? "shell.bin" : "state.bin");
+const snapshotDeadline = 2 * 60 * 1000;
 const options = vmOptions(dir);
 if (shell) options.cmdline = options.cmdline + " xyz_shell=1";
 const emulator = new V86(options) as unknown as Emulator;
@@ -23,8 +24,18 @@ const terminal = buildConsole(emulator);
 
 let output = "";
 let phase = "login";
+let deadline: NodeJS.Timeout | undefined;
 const decoder = new TextDecoder();
 const plain = () => output.replace(/\x1b\[[0-9;?<>=]*[a-zA-Z]|\x1b[()][0-9A-Z]|\x1b[=>]/g, "");
+const setDeadline = (ms: number) => {
+    clearTimeout(deadline);
+    deadline = setTimeout(() => {
+        console.error(`No prewarmed ${shell ? "shell" : "tutorial"} terminal after ${seconds()} s (phase: ${phase}). Console so far:\n${output}`);
+        process.exit(1);
+    }, ms).unref();
+};
+setDeadline(10 * 60 * 1000);
+
 emulator.add_listener("emulator-ready", () => {
     emulator.fs9p.storage.uncache = () => {};
     terminal.resize(100, 32);
@@ -32,10 +43,13 @@ emulator.add_listener("emulator-ready", () => {
 emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     output += decoder.decode(bytes, { stream: true });
     if (phase === "login") {
-        // Both modes wait for zsh. The tutorial also waits for its two editors.
+        // Wait for the tutorial, the guide and the shell's robbyrussell prompt.
         if (!output.includes("➜")) return;
         if (!shell && (!output.includes("Try the dotfiles") || !output.includes("Welcome to the Neovim Tutorial"))) return;
         console.log(`Logged in after ${seconds()} s`);
+        // A cold tutorial boot can use most of the login budget. Give the
+        // editor preloads their own deadline.
+        setDeadline(6 * 60 * 1000);
         phase = "prime";
         output = "";
         // Prime zsh's lazy bracketed-paste widget as well as command execution.
@@ -48,6 +62,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         if (ready === -1 || !text.slice(ready + "shell-ready".length).includes("➜")) return;
         if (shell) {
             phase = "trim";
+            setDeadline(snapshotDeadline);
             output = "";
             terminal.key(" touch /tmp/trim-request && until test -f /run/trimmed; do sleep 1; done; printf 'snapshot-%s\\n' ready\r");
             return;
@@ -61,7 +76,9 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         const text = plain();
         const ready = text.indexOf("editors-ready");
         if (ready === -1 || !text.slice(ready + "editors-ready".length).includes("➜")) return;
+        console.log(`Preloaded editors after ${seconds()} s`);
         phase = "trim";
+        setDeadline(snapshotDeadline);
         output = "";
         terminal.key(" tmux source-file /usr/local/share/status.tmux && printf 'snapshot-%s\\n' ready\r");
         return;
@@ -90,10 +107,6 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     const compression = shell ? ["-14", "-T1"] : ["-19", "-T0", "-B32MiB"];
     execFileSync("zstd", [...compression, "--long=25", "-f", "-q", "--rm", outputFile]);
     console.log(`Saved ${(state.length / 1e6).toFixed(0)} MB state to ${outputFile}.zst`);
+    clearTimeout(deadline);
     emulator.destroy();
 });
-
-setTimeout(() => {
-    console.error(`No prewarmed terminal after ${seconds()} s. Console so far:\n${output}`);
-    process.exit(1);
-}, 10 * 60 * 1000).unref();
