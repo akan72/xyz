@@ -22,8 +22,18 @@ const terminal = buildConsole(emulator);
 
 let output = "";
 let phase = "login";
+let deadline;
 const decoder = new TextDecoder();
 const plain = () => output.replace(/\x1b\[[0-9;?<>=]*[a-zA-Z]|\x1b[()][0-9A-Z]|\x1b[=>]/g, "");
+const setDeadline = (ms) => {
+    clearTimeout(deadline);
+    deadline = setTimeout(() => {
+        console.error(`No prewarmed ${shell ? "shell" : "tutorial"} terminal after ${seconds()} s (phase: ${phase}). Console so far:\n${output}`);
+        process.exit(1);
+    }, ms).unref();
+};
+setDeadline(10 * 60 * 1000);
+
 emulator.add_listener("emulator-ready", () => {
     emulator.fs9p.storage.uncache = () => {};
     terminal.resize(100, 32);
@@ -35,6 +45,9 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         if (!output.includes("➜")) return;
         if (!shell && (!output.includes("Try the dotfiles") || !output.includes("Welcome to the Neovim Tutorial"))) return;
         console.log(`Logged in after ${seconds()} s`);
+        // A cold tutorial boot can use most of the login budget. Give the
+        // editor preloads and snapshot preparation their own deadline.
+        setDeadline(5 * 60 * 1000);
         phase = "prime";
         output = "";
         // Prime zsh's lazy bracketed-paste widget as well as command execution.
@@ -60,6 +73,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         const text = plain();
         const ready = text.indexOf("editors-ready");
         if (ready === -1 || !text.slice(ready + "editors-ready".length).includes("➜")) return;
+        console.log(`Preloaded editors after ${seconds()} s`);
         phase = "trim";
         output = "";
         terminal.key(" tmux source-file /usr/local/share/status.tmux && printf 'snapshot-%s\\n' ready\r");
@@ -89,10 +103,6 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     // a decompression window the size of the whole VM state.
     execFileSync("zstd", [shell ? "-14" : "-19", "--long=25", "-T1", "-f", "-q", "--rm", outputFile]);
     console.log(`Saved ${(state.length / 1e6).toFixed(0)} MB state to ${outputFile}.zst`);
+    clearTimeout(deadline);
     emulator.destroy();
 });
-
-setTimeout(() => {
-    console.error(`No prewarmed terminal after ${seconds()} s. Console so far:\n${output}`);
-    process.exit(1);
-}, 10 * 60 * 1000).unref();
