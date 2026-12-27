@@ -12,6 +12,7 @@ test("snapshot fetches use one version, omit credentials and preserve slice orde
     let finishFirst: (response: Response) => void;
     t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
         assert.equal(options.credentials, "omit");
+        assert.equal(options.priority, "low");
         assert.equal(options.signal, controller.signal);
         const [part, query] = url.split("/").at(-1)!.split("?");
         assert.equal(query, "v=test-version");

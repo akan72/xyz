@@ -9,6 +9,7 @@ import { versionedAsset, terminalAssets } from "../scripts/terminal-assets.ts";
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="robots" content="noindex">
         <link rel="preload" href={versionedAsset(terminalAssets + "v86.wasm", terminalAssetVersion)} as="fetch" crossorigin="anonymous">
+        <link rel="preload" href={terminalAssets + "ghostty-vt.wasm"} as="fetch" crossorigin="anonymous">
         <title>Dotfiles terminal</title>
     </head>
     <body>

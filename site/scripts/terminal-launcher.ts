@@ -35,17 +35,17 @@ function mount(figure: HTMLElement): Terminal {
             observer = undefined;
             focusWhenReady = focus;
             const current = frame = document.createElement("iframe");
+            current.title = "Dotfiles terminal";
+            current.setAttribute("sandbox", "allow-scripts");
+            current.referrerPolicy = "no-referrer";
+            current.src = terminalEmbedSrc;
+            figure.querySelector("figcaption")!.before(current);
             // Fetch public state under the page's origin so it can use the browser
             // cache across new opaque-origin frames. The frame does not choose what to fetch.
             if (typeof WebAssembly !== "undefined") {
                 const controller = download = new AbortController();
                 state = loadState(version, controller.signal, partCount).catch(() => null);
             }
-            current.title = "Dotfiles terminal";
-            current.setAttribute("sandbox", "allow-scripts");
-            current.referrerPolicy = "no-referrer";
-            current.src = terminalEmbedSrc;
-            figure.querySelector("figcaption")!.before(current);
             if (focus) current.focus();
             button.textContent = "Stop the terminal";
         },
