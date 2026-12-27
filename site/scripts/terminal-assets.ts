@@ -46,7 +46,9 @@ export function versionedAsset(url: string, version: string) {
 
 export async function loadState(version: string, signal?: AbortSignal, partCount?: number): Promise<ArrayBuffer> {
     const files = terminalAssets + "state/";
-    const options: RequestInit = { credentials: "omit", signal };
+    // Leave room for the frame, its scripts and WebAssembly to load while
+    // the browser queues the much larger snapshot transfers.
+    const options: RequestInit = { credentials: "omit", signal, priority: "low" };
     const part = (index: number) =>
         fetchBuffer(versionedAsset(files + `part-${String(index).padStart(3, "0")}`, version), options);
     const initial = part(0);

@@ -62,7 +62,9 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     emulator.stop();
     const state = new Uint8Array(await emulator.save_state());
     writeFileSync(dir + "state.bin", state);
-    execFileSync("zstd", ["-19", "-f", "-q", "--rm", dir + "state.bin"]);
+    // Match repeated pages across the resident editors without requiring
+    // a decompression window the size of the whole VM state.
+    execFileSync("zstd", ["-19", "--long=25", "-T1", "-f", "-q", "--rm", dir + "state.bin"]);
     console.log(`Saved ${(state.length / 1e6).toFixed(0)} MB state to ${dir}state.bin.zst`);
     emulator.destroy();
 });

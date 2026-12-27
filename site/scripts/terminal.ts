@@ -37,11 +37,7 @@ if (figure && !hasWebAssembly()) {
                 ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
             })),
             loadStartupState(window, version, partCount),
-            fetchAsset(versionedAsset(files + "packs/index.json", version)).then(async (response) => {
-                const index: PackIndex = await response.json();
-                prefetchPack(loadPack, index, "startup-0.bin");
-                return index;
-            }),
+            fetchAsset(versionedAsset(files + "packs/index.json", version)).then((response): Promise<PackIndex> => response.json()),
             WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version)))
                 .catch((error) => { throw assetError(files + "v86.wasm", error); }),
             fetchBuffer(files + "seabios.bin"),
@@ -227,10 +223,9 @@ type PackIndex = Record<string, [pack: string, offset: number, length: number]>;
 
 type LoadPack = ReturnType<typeof createPackLoader>;
 
-function prefetchPack(load: LoadPack, index: PackIndex, name: string) {
-    if (Object.values(index).some(([pack]) => pack === name)) load(name).catch(() => {});
-}
-
+// The restored panes and shell can respond while background jobs read
+// files. Start pack downloads on the first read so they don't compete
+// with the VM snapshot on a cold connection.
 function loadPacks(storage: FileStorage, load: LoadPack, index: PackIndex, failed: (error: unknown) => void) {
     // Keep files the VM has read even after close; the chunk cache stays bounded.
     storage.uncache = () => {};

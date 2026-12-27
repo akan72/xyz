@@ -197,6 +197,10 @@ test("the terminal mounts from its page script on /terminal and /projects, and t
         assert.doesNotMatch(dist(file), /\/terminal-(?:embed|assets\/)/, file);
     }
     const embed = doc("terminal-embed.html");
+    const preloads = embed.querySelectorAll('link[rel="preload"][as="fetch"][crossorigin="anonymous"]');
+    assert.deepEqual(preloads.map(link => link.getAttribute("href")?.split("?")[0]), [
+        "/terminal-assets/v86.wasm", "/terminal-assets/ghostty-vt.wasm",
+    ]);
     const count = "terminal-assets/state/count.json";
     const expected = existsSync(`dist/${count}`) ? dist(count).trim() : undefined;
     for (const figure of [page.querySelector(".terminal-figure"), projects, embed.querySelector(".terminal-figure")]) {

@@ -45,5 +45,9 @@ snapshot waits for the shell to accept a bracketed paste and run its first
 command without retaining history, and leaves out freed boot pages. The parent
 page downloads the public snapshot without credentials and transfers it to
 the sandbox while the emulator loads. This lets the browser reuse the snapshot
-across otherwise unrelated opaque-origin frames. The generated
+across otherwise unrelated opaque-origin frames. The snapshot uses a 32 MiB
+zstd window to compress repeated pages, and the browser prioritizes the frame
+and both WebAssembly modules over the snapshot parts. The first guest file
+read starts the startup pack download, so background jobs can wait for it
+while the tutorial and shell respond. The generated
 `public/terminal-assets/` directory is not checked in.
