@@ -15,6 +15,7 @@ const seconds = () => ((Date.now() - started) / 1000).toFixed(1);
 
 const shell = process.argv[3] === "--shell";
 const outputFile = dir + (shell ? "shell.bin" : "state.bin");
+const snapshotDeadline = 2 * 60 * 1000;
 const options = vmOptions(dir);
 if (shell) options.cmdline += " xyz_shell=1";
 const emulator = new V86(options);
@@ -46,8 +47,8 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         if (!shell && (!output.includes("Try the dotfiles") || !output.includes("Welcome to the Neovim Tutorial"))) return;
         console.log(`Logged in after ${seconds()} s`);
         // A cold tutorial boot can use most of the login budget. Give the
-        // editor preloads and snapshot preparation their own deadline.
-        setDeadline(5 * 60 * 1000);
+        // editor preloads their own deadline.
+        setDeadline(6 * 60 * 1000);
         phase = "prime";
         output = "";
         // Prime zsh's lazy bracketed-paste widget as well as command execution.
@@ -60,6 +61,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         if (ready === -1 || !text.slice(ready + "shell-ready".length).includes("➜")) return;
         if (shell) {
             phase = "trim";
+            setDeadline(snapshotDeadline);
             output = "";
             terminal.key(" touch /tmp/trim-request && until test -f /run/trimmed; do sleep 1; done; printf 'snapshot-%s\\n' ready\r");
             return;
@@ -75,6 +77,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         if (ready === -1 || !text.slice(ready + "editors-ready".length).includes("➜")) return;
         console.log(`Preloaded editors after ${seconds()} s`);
         phase = "trim";
+        setDeadline(snapshotDeadline);
         output = "";
         terminal.key(" tmux source-file /usr/local/share/status.tmux && printf 'snapshot-%s\\n' ready\r");
         return;
