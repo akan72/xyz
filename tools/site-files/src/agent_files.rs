@@ -43,6 +43,8 @@ pub struct Page {
     body: String,
     /// When its source was last committed, as 2026-10-08T18:45:00+00:00
     lastmod: Option<String>,
+    /// Titles and URLs of the writing it lists on other sites
+    case_studies: Vec<(String, String)>,
 }
 
 /// Writes every file, and returns how many pages there are.
@@ -205,6 +207,15 @@ pub fn read_page(html: &str, path: &str, site: &Url) -> Result<Option<Page>> {
         "{path}: page URLs can't contain a dot (the Worker treats those as files)"
     );
 
+    let case_studies = doc
+        .select(&selector(".case-studies a[href]"))
+        .map(|link| {
+            (
+                text(link).trim().to_owned(),
+                link.attr("href").unwrap_or_default().to_owned(),
+            )
+        })
+        .collect();
     let url = site.join(path)?;
     let body = body_markdown(&mut doc, &title, &url)?;
     Ok(Some(Page {
@@ -214,6 +225,7 @@ pub fn read_page(html: &str, path: &str, site: &Url) -> Result<Option<Page>> {
         description,
         body,
         lastmod: None,
+        case_studies,
     }))
 }
 
@@ -317,7 +329,7 @@ fn sections(pages: &[Page]) -> Vec<(Cow<'_, str>, Vec<&Page>)> {
 fn llms_txt(pages: &[Page], site: &Url, agent_instructions: bool) -> Result<String> {
     let mut out = format!(
         "# {SITE_NAME}\n\n> {}\n\n\
-         Each link below is a Markdown copy of a page. Any page is also available as Markdown by adding `.md` to its path \
+         Each link to this site below is a Markdown copy of a page. Any page is also available as Markdown by adding `.md` to its path \
          (`/index.md` for the homepage) or by requesting it with an `Accept: text/markdown` header.\n",
         pages[0].description
     );
@@ -334,6 +346,14 @@ fn llms_txt(pages: &[Page], site: &Url, agent_instructions: bool) -> Result<Stri
             let copy = site.join(&markdown_path(&page.path))?;
             writeln!(out, "- [{}]({copy}): {}", page.title, page.description)?;
         }
+    }
+    let mut case_studies = pages.iter().flat_map(|page| &page.case_studies).peekable();
+    if case_studies.peek().is_some() {
+        out.push_str("\n## Writing on other sites\n\n");
+    }
+    for (title, url) in case_studies {
+        let host = Url::parse(url)?.host_str().unwrap_or_default().to_owned();
+        writeln!(out, "- [{title}]({url}): case study on {host}, as HTML")?;
     }
     write!(
         out,
@@ -426,6 +446,7 @@ mod tests {
             description: description.into(),
             body: body.into(),
             lastmod: lastmod.map(str::to_owned),
+            case_studies: Vec::new(),
         }
     }
 
@@ -548,6 +569,13 @@ mod tests {
             "## Writing\n\n- [First](https://alexkan.xyz/writing/first-post.md): A post.\n"
         ));
         assert!(text.find("## Pages") < text.find("## Writing"));
+        assert!(!text.contains("on other sites"));
+
+        pages[0].case_studies = vec![("Study".into(), "https://example.com/study".into())];
+        let text = llms_txt(&pages, &site(), true).unwrap();
+        assert!(text.contains(
+            "- [Study](https://example.com/study): case study on example.com, as HTML\n"
+        ));
         assert!(text.contains("## When to use this\n\n- [Agent instructions](https://alexkan.xyz/agent-instructions.md): use this site to learn about Alex Kan"));
     }
 

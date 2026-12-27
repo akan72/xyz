@@ -65,15 +65,17 @@ describe("agent readiness", () => {
 
     test("llms.txt uses file lists and every discovery link resolves to a built file", () => {
         const text = dist("llms.txt");
+        const externalWriting = doc("writing.html").querySelectorAll(".case-studies a").map((a) => a.getAttribute("href")!);
         assert.ok(text.startsWith("# alexkan.xyz\n\n> "));
         assert.ok(text.includes("## When to use this"));
         for (const section of text.split(/^## .+\n/m).slice(1)) {
             const lines = section.split("\n").filter(line => line.trim());
             assert.ok(lines.length);
             for (const line of lines) {
-                assert.match(line, /^- \[.+\]\(https:\/\/alexkan\.xyz\/[^)]+\)(: .+)?$/);
-                const url = line.match(/\]\(([^)]+)\)/)![1];
-                assert.ok(existsSync(`dist${new URL(url).pathname}`), url);
+                assert.match(line, /^- \[.+\]\(https:\/\/[^)]+\)(: .+)?$/);
+                const url = new URL(line.match(/\]\(([^)]+)\)/)![1]);
+                if (url.origin === SITE_URL) assert.ok(existsSync(`dist${url.pathname}`), url.href);
+                else assert.ok(externalWriting.includes(url.href), url.href);
             }
         }
         const guide = dist("agent-instructions.md");
@@ -351,6 +353,38 @@ describe("/writing", () => {
             assert.equal(readFileSync(`dist/${slug}.pdf`).subarray(0, 5).toString(), "%PDF-", file);
             assert.ok(!dist(`${slug}.md`).includes("Export as PDF"), file);
             assert.ok(dist("_headers").includes(`/${slug}.pdf\n  Link: <${SITE_URL}/${slug}>; rel="canonical"`), file);
+        }
+    });
+
+    test("every published post has a complete Markdown copy that agents can find", () => {
+        // Letters and digits only, so Markdown's own characters don't count
+        const words = (text: string): string[] => text.match(/[\p{L}\p{N}]+/gu) ?? [];
+        for (const file of published) {
+            const slug = `writing/${file.replace(/\.md$/, "")}`;
+            const page = doc(`${slug}.html`);
+            const copy = dist(`${slug}.md`);
+            const article = page.querySelector("article")!;
+            article.querySelectorAll("h1, script, style, [data-post-contents], a[download]").forEach((el) => el.remove());
+            const inCopy = words(copy);
+            let at = 0;
+            // Each piece of text in turn, so a word that is missing or out of order fails
+            for (const word of words(article.structuredText)) {
+                const next = inCopy.indexOf(word, at);
+                assert.notEqual(next, -1, `${slug}.md is missing "${word}"`);
+                at = next + 1;
+            }
+            for (const table of article.querySelectorAll("table")) {
+                const rows = table.querySelectorAll("tr").map((row) => row.querySelectorAll("th, td").map((cell) => words(cell.text).join(" ")));
+                const lines = copy.split("\n").filter((line) => /^\s*\|/.test(line)).map((line) => words(line).join(" "));
+                for (const row of rows) assert.ok(lines.includes(row.join(" ")), `${slug}.md has no row ${row.join(" | ")}`);
+            }
+            assert.equal(copy.match(/!\[/g)?.length ?? 0, article.querySelectorAll("img").length, `${slug}.md images`);
+            assert.equal(page.querySelector('link[rel="alternate"][type="text/markdown"]')?.getAttribute("href"), `/${slug}.md`);
+            assert.ok(dist("llms.txt").includes(`](${SITE_URL}/${slug}.md)`), `llms.txt has no ${slug}`);
+            assert.ok(dist("llms-full.txt").includes(copy.replace(/\nAll pages: .*/, "")), `llms-full.txt has no ${slug}`);
+        }
+        for (const link of doc("writing.html").querySelectorAll(".case-studies a")) {
+            assert.ok(dist("llms.txt").includes(`](${link.getAttribute("href")})`), `llms.txt has no ${link.text}`);
         }
     });
 
