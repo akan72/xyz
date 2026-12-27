@@ -19,3 +19,15 @@ mount -t tmpfs -o mode=755 tmpfs /run
 mount -t tmpfs -o mode=1777 tmpfs /tmp
 modprobe virtio_console
 hostname xyz
+
+# One-shot build helper. Only the shell image requests a cache trim. No
+# visitor-supplied arguments or paths, and it exits before we take the snapshot.
+case " $(cat /proc/cmdline) " in
+  *" xyz_shell=1 "*)
+    (
+      until [ -f /tmp/trim-request ]; do sleep 1; done
+      sync
+      echo 3 >/proc/sys/vm/drop_caches && touch /run/trimmed
+    ) </dev/null >/dev/null 2>&1 &
+    ;;
+esac

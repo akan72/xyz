@@ -3,6 +3,10 @@ import { existsSync, readFileSync } from "node:fs";
 const manifest = "public/terminal-assets/version.txt";
 export const terminalAssetVersion = existsSync(manifest) ? readFileSync(manifest, "utf8").trim() : "";
 
-const countFile = "public/terminal-assets/state/count.json";
-const partCount = existsSync(countFile) ? Number(readFileSync(countFile, "utf8").trim()) : 0;
-export const terminalStatePartCount = Number.isSafeInteger(partCount) && partCount > 0 ? partCount : undefined;
+function parts(mode: "state" | "shell") {
+    const file = `public/terminal-assets/${mode}/count.json`;
+    const count = existsSync(file) ? Number(readFileSync(file, "utf8").trim()) : 0;
+    return Number.isSafeInteger(count) && count > 0 && count <= 256 ? count : undefined;
+}
+export const terminalStatePartCount = parts("state");
+export const terminalShellPartCount = parts("shell");

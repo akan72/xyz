@@ -1,5 +1,12 @@
 if [[ -o interactive && -z $TMUX && $(tty) == /dev/hvc0 ]]; then
     cd "$HOME/dotfiles" || return
+    # The Projects snapshot has the same user, checkout and tmux bindings.
+    # Start the editors on demand rather than freezing four Neovim processes.
+    if [[ " $(</proc/cmdline) " == *" xyz_shell=1 "* ]]; then
+        tmux -f /dev/null new-session -s demo -c "$PWD" \; \
+            source-file "$HOME/.tmux.conf" \; source-file /usr/local/share/status.tmux
+        return
+    fi
     # Create the demo before sourcing the default session hook, and replace
     # after-new-window's fixed-size splits so Ctrl+A c fits browser widths.
     # The tutorial and guide panes type their editors into their own shells,
