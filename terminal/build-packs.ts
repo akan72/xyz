@@ -39,7 +39,14 @@ const PACKS = [
             await command("printf 'shell-%s\\n' ready", /shell-ready/);
         },
     },
-    { name: "shell", run: () => command("ls") },
+    {
+        name: "shell", run: async () => {
+            await command("ls");
+            await command("less ~/dotfiles/ALIASES.md", /Aliases and keybindings/);
+            press("q");
+            await settle(PROMPT);
+        },
+    },
     {
         name: "nvim", run: async () => {
             await assertParked("/tmp/terminal-nvim/1", "editor");
@@ -221,14 +228,19 @@ async function verifyLayout() {
     terminal.resize(100, 40);
     await settle(/Try the dotfiles/);
 
-    const widths = /(\d+),(\d+),(\d+);/;
     for (const cols of [100, 160]) {
         terminal.resize(cols, 40);
         press("\x01r");
         await settle();
-        await command(`printf '%s;\\n' "$(tmux list-panes -F '#{pane_width}' | paste -sd,)"`, widths);
+        // A slow runner can take longer than settle() to apply the resize, so
+        // wait for the expected widths, then report whatever tmux has. The
+        // label keeps a repaint of the previous size's line from matching.
+        const tutorial = Math.floor(cols * 0.65);
+        const side = cols - tutorial - 1;
+        const widths = new RegExp(`widths-${cols}:(\\d+),(\\d+),(\\d+);`);
+        await command(`for i in {1..30}; do w=$(tmux list-panes -F '#{pane_width}' | paste -sd,); [[ $w = ${tutorial},${side},${side} ]] && break; sleep 1; done; printf 'widths-%s:%s;\\n' ${cols} $w`, widths);
         const [left, top, right] = screen().match(widths)!.slice(1).map(Number);
-        if (left !== Math.floor(cols * 0.65) || top !== right || left + right + 1 !== cols) {
+        if (left !== tutorial || top !== side || right !== side) {
             throw new Error(`Unexpected pane widths at ${cols} columns: ${left}, ${top}, ${right}`);
         }
         console.log(`At ${cols} columns: tutorial ${left}, guide and shell ${right}.`);
