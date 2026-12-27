@@ -163,3 +163,24 @@ test("terminal chunks retain every file without duplicating hot files", (t) => {
         assert.deepEqual(readFileSync(join(packs, file)).subarray(offset, offset + length), bytes);
     }
 });
+
+test("quick shell selects only its own fixed directory, including fallback", async (t) => {
+    const paths: string[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+        paths.push(url);
+        assert.equal(options.credentials, "omit");
+        if (url.includes("count.json")) return Response.json(2);
+        return new Response(url.includes("000") ? "a" : "b");
+    });
+    const frame = {} as Window;
+    Object.assign(frame, { parent: frame });
+    const buffer = await loadStartupState(frame, "fresh", undefined, true);
+    assert.equal(new TextDecoder().decode(buffer), "ab");
+    assert.deepEqual(paths, ["part-000", "count.json", "part-001"].map(p => "/terminal-assets/shell/" + p + "?v=fresh"));
+});
+
+test("count metadata cannot trigger an unbounded download", async (t) => {
+    const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(100000));
+    await assert.rejects(loadState("x", undefined, undefined, true), /Invalid terminal part count/);
+    assert.equal(fetch.mock.callCount(), 2);
+});

@@ -67,10 +67,19 @@ unzip -q "$WORK/symbols.zip" SymbolsNerdFontMono-Regular.ttf -d "$WORK/assets"
 unzip -p "$WORK/symbols.zip" LICENSE > "$WORK/assets/nerd-fonts-license.txt"
 python3 subset-icons.py "$WORK/rootfs.tar" "$WORK/assets/SymbolsNerdFontMono-Regular.ttf"
 
+# Each boot uses the same read-only scanned filesystem and writes its own state.
+node build-state.ts "$WORK/assets" --shell &
+shell_snapshot=$!
+jobs+=("$shell_snapshot")
 node build-state.ts "$WORK/assets"
+wait "$shell_snapshot"
+jobs=("$scan")
 
 # Record the packs and check the restored demo at once, each in its own VM.
 declare -A tasks
+node verify-shell.ts "$WORK/assets" > "$WORK/shell.log" 2>&1 &
+tasks[shell]=$!
+jobs+=("${tasks[shell]}")
 for task in record layout slots; do
     node build-packs.ts "$WORK/assets" "$task" "$WORK/quiet" > "$WORK/$task.log" 2>&1 &
     tasks[$task]=$!
@@ -78,7 +87,7 @@ for task in record layout slots; do
 done
 tasks[scan]=$scan
 failed=0
-for task in scan record slots layout; do
+for task in scan shell record slots layout; do
     # The other VMs have stopped, so the layout check can time the editors.
     if [[ "$task" == layout ]]; then touch "$WORK/quiet"; fi
     status=0
@@ -89,19 +98,22 @@ for task in scan record slots layout; do
 done
 jobs=()
 if (( failed )); then
-    echo "The secret scan, pack recording or demo checks failed" >&2
+    echo "The secret scan, pack recording or snapshot checks failed" >&2
     exit 1
 fi
 rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json"
 
-mkdir "$WORK/assets/state"
 # Small parts so a dropped connection retries 2 MB, not the whole snapshot.
-split -b 2M -d -a 3 "$WORK/assets/state.bin.zst" "$WORK/assets/state/part-"
-printf '%s\n' "$(find "$WORK/assets/state" -type f | wc -l)" > "$WORK/assets/state/count.json"
-rm "$WORK/assets/state.bin.zst"
+for mode in state shell; do
+    dir="$WORK/assets/$mode"
+    mkdir "$dir"
+    split -b 2M -d -a 3 "$dir.bin.zst" "$dir/part-"
+    find "$dir" -name 'part-*' -type f | wc -l > "$dir/count.json"
+    rm "$dir.bin.zst"
+done
 (
     cd "$WORK/assets"
-    sha256sum state/part-* state/count.json packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
+    sha256sum state/part-* state/count.json shell/part-* shell/count.json packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
 )
 
 if [[ -n "$(find "$WORK/assets" -type f -size +25M -print -quit)" ]] ||

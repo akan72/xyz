@@ -5,7 +5,16 @@ VM has neither an emulated NIC nor a network relay. The terminal renderer is
 inside an opaque-origin sandboxed iframe; the Worker also applies a Content
 Security Policy allowing downloads only from the public terminal asset path.
 Stopping the terminal or leaving the page discards the guest's writes.
-All three tmux panes start in `~/dotfiles`. The wider left pane runs Neovim's
+
+The nearby preview on /projects and the /terminal?mode=shell link load a
+separate one-pane snapshot when the build provides it. This starts in zsh
+with the same dotfiles in tmux. Neovim and vimtutor are available on demand
+and their first launch can take longer. The build checks the compact snapshot
+offline before splitting it into shell parts. Both sets of parts must be
+deployed with the matching pack index and version file. A build with no
+shell manifest uses the original tutorial everywhere.
+
+On /terminal, all three tmux panes start in `~/dotfiles`. The wider left pane runs Neovim's
 original interactive tutorial, offline and without the demo's editor
 configuration (as `vimtutor` does in a shell). On the right, the dotfiles'
 Neovim shows `test.md` without its file tree above the focused zsh pane. When
@@ -37,8 +46,8 @@ wrangler dev --local
 ```
 
 Use the local Worker rather than the Astro server to check the iframe's
-production security headers. CI caches the scanned files by terminal source and
-the locked v86 and ghostty-web packages, and deploys them through Workers Static Assets.
+production security headers. CI caches the scanned files by terminal source
+and dependency lockfile and deploys them through Workers Static Assets.
 The guest filesystem ships in static chunks, with one copy of each file and
 separate chunks for the first interactive prompt and the most-used tools. The VM
 snapshot waits for the shell to accept a bracketed paste and run its first

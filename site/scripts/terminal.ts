@@ -1,5 +1,5 @@
 import { vmOptions } from "../../terminal/vm-options.ts";
-import { assetError, createPackLoader, fetchAsset, fetchBuffer, loadStartupState, terminalAssets, versionedAsset } from "./terminal-assets.ts";
+import { assetError, createPackLoader, fetchAsset, fetchBuffer, loadStartupState, shellEmbedSrc, terminalAssets, versionedAsset } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
 import { hasWebAssembly, loadTerminalIcons, missingWebAssemblyMessage, startupFailureMessage, waitForGuestOutput } from "./terminal-startup.ts";
 
@@ -29,14 +29,15 @@ if (figure && !hasWebAssembly()) {
         status.textContent = "Loading the emulator and VM snapshot…";
         const files = terminalAssets;
         const version = figure!.dataset.assetVersion ?? "";
-        const partCount = Number(figure!.dataset.stateParts);
+        const shell = location.hash === new URL(shellEmbedSrc, location.href).hash;
+        const partCount = shell ? undefined : Number(figure!.dataset.stateParts);
         const loadPack = createPackLoader(files + "packs/", version);
         const [{ V86 }, { ghostty, Terminal, FitAddon }, state, packIndex, wasm, bios, vgaBios] = await Promise.all([
             import("v86"),
             import("ghostty-web").then(async ({ Ghostty, Terminal, FitAddon }) => ({
                 ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
             })),
-            loadStartupState(window, version, partCount),
+            loadStartupState(window, version, partCount, shell),
             fetchAsset(versionedAsset(files + "packs/index.json", version)).then((response): Promise<PackIndex> => response.json()),
             WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version)))
                 .catch((error) => { throw assetError(files + "v86.wasm", error); }),

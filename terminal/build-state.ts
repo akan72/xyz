@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// DEMO: boots the terminal's VM once (in Node) and saves the booted machine to
-// state.bin.zst, so a visitor's browser restores it instead of booting.
+// Boot a terminal once in Node and save the tutorial or quick-shell VM so
+// visitors can restore an existing session.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -14,7 +14,11 @@ const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new
 const started = Date.now();
 const seconds = () => ((Date.now() - started) / 1000).toFixed(1);
 
-const emulator = new V86(vmOptions(dir)) as unknown as Emulator;
+const shell = process.argv[3] === "--shell";
+const outputFile = dir + (shell ? "shell.bin" : "state.bin");
+const options = vmOptions(dir);
+if (shell) options.cmdline = options.cmdline + " xyz_shell=1";
+const emulator = new V86(options) as unknown as Emulator;
 const terminal = buildConsole(emulator);
 
 let output = "";
@@ -28,8 +32,9 @@ emulator.add_listener("emulator-ready", () => {
 emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     output += decoder.decode(bytes, { stream: true });
     if (phase === "login") {
-        // Wait for the tutorial, the guide and the shell's robbyrussell prompt.
-        if (!output.includes("Try the dotfiles") || !output.includes("Welcome to the Neovim Tutorial") || !output.includes("➜")) return;
+        // Both modes wait for zsh. The tutorial also waits for its two editors.
+        if (!output.includes("➜")) return;
+        if (!shell && (!output.includes("Try the dotfiles") || !output.includes("Welcome to the Neovim Tutorial"))) return;
         console.log(`Logged in after ${seconds()} s`);
         phase = "prime";
         output = "";
@@ -41,6 +46,12 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         const text = plain();
         const ready = text.indexOf("shell-ready");
         if (ready === -1 || !text.slice(ready + "shell-ready".length).includes("➜")) return;
+        if (shell) {
+            phase = "trim";
+            output = "";
+            terminal.key(" touch /tmp/trim-request && until test -f /run/trimmed; do sleep 1; done; printf 'snapshot-%s\\n' ready\r");
+            return;
+        }
         phase = "editors";
         output = "";
         terminal.key(" (VIMTUTOR_PRELOAD=1 vimtutor </dev/null >/dev/null 2>&1 & nvim --terminal-preload </dev/null >/dev/null 2>&1 &) && until [[ -d /tmp/vimtutor-preload-1/ready && -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editors-%s\\n' ready\r");
@@ -50,27 +61,39 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         const text = plain();
         const ready = text.indexOf("editors-ready");
         if (ready === -1 || !text.slice(ready + "editors-ready".length).includes("➜")) return;
+        phase = "trim";
+        output = "";
+        terminal.key(" tmux source-file /usr/local/share/status.tmux && printf 'snapshot-%s\\n' ready\r");
+        return;
+    }
+    if (phase === "trim") {
+        // A redraw of the previous prompt can arrive while the command is
+        // still being typed. A split marker cannot match the echoed input.
+        const text = plain();
+        const marker = "snapshot-ready";
+        const ready = text.lastIndexOf(marker);
+        if (ready < 0 || !text.slice(ready + marker.length).includes("➜")) return;
         phase = "clear";
         output = "";
         // Clear the priming output and drop the leading-space command from zsh history.
-        terminal.key(" tmux source-file /usr/local/share/status.tmux && clear\r");
+        terminal.key("\x0c");
         return;
     }
     if (phase !== "clear" || !plain().includes("➜")) return;
     phase = "save";
     // Let the boot's background work finish before saving
     await new Promise((resolve) => setTimeout(resolve, 5000));
-    emulator.stop();
+    await emulator.stop();
     const state = new Uint8Array(await emulator.save_state());
-    writeFileSync(dir + "state.bin", state);
-    // Match repeated editor pages with a 32 MiB window, while bounding the
-    // blocks submitted to the parallel compression workers.
-    execFileSync("zstd", ["-19", "--long=25", "-T0", "-B32MiB", "-f", "-q", "--rm", dir + "state.bin"]);
-    console.log(`Saved ${(state.length / 1e6).toFixed(0)} MB state to ${dir}state.bin.zst`);
+    writeFileSync(outputFile, state);
+    // Keep the shell compression single-threaded alongside the tutorial build.
+    const compression = shell ? ["-14", "-T1"] : ["-19", "-T0", "-B32MiB"];
+    execFileSync("zstd", [...compression, "--long=25", "-f", "-q", "--rm", outputFile]);
+    console.log(`Saved ${(state.length / 1e6).toFixed(0)} MB state to ${outputFile}.zst`);
     emulator.destroy();
 });
 
 setTimeout(() => {
-    console.error(`No prewarmed split demo after ${seconds()} s. Console so far:\n${output}`);
+    console.error(`No prewarmed terminal after ${seconds()} s. Console so far:\n${output}`);
     process.exit(1);
 }, 10 * 60 * 1000).unref();

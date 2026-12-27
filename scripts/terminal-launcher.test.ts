@@ -4,18 +4,19 @@ import { stripTypeScriptTypes } from "node:module";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { runInNewContext } from "node:vm";
-import { terminalEmbedSrc } from "../site/scripts/terminal-assets.ts";
+import { shellEmbedSrc, terminalEmbedSrc } from "../site/scripts/terminal-assets.ts";
 
 const launcher = stripTypeScriptTypes(readFileSync(new URL("../site/scripts/terminal-launcher.ts", import.meta.url), "utf8"))
     .replace(/^import .*\n/, "");
 
-function mount(mode = "nearby", saveData = false, reduced = false, wasm = true) {
+function mount(mode = "nearby", saveData = false, reduced = false, wasm = true, shellParts?: string, search = "") {
     const handlers = new Map<string, (event: unknown) => void>();
     const button = { textContent: "Start the terminal", addEventListener: handlers.set.bind(handlers), focus() {} };
     const body = {};
     const frames: string[] = [];
     const sent: unknown[] = [];
     const fetches: number[] = [];
+    const shellFetches: boolean[] = [];
     let focused = 0;
     let disconnected = 0;
     let intersect: ((entries: { isIntersecting: boolean }[]) => void) | undefined;
@@ -29,14 +30,19 @@ function mount(mode = "nearby", saveData = false, reduced = false, wasm = true) 
     const caption = { before() { frames.push(frame.src); } };
     const elements: Record<string, object> = { button, figcaption: caption };
     const figure = {
-        dataset: { autostart: mode, stateParts: "14", assetVersion: "test" },
+        dataset: { autostart: mode, stateParts: "14", assetVersion: "test", shellParts },
         isConnected: true,
         closest: () => null,
         querySelector: (selector: string) => elements[selector],
     };
     runInNewContext(launcher, {
-        AbortController, terminalEmbedSrc, WebAssembly: wasm ? WebAssembly : undefined,
-        loadState: async (_version: string, _signal: AbortSignal, count: number) => { fetches.push(count); return new ArrayBuffer(1); },
+        AbortController, shellEmbedSrc, terminalEmbedSrc, URLSearchParams,
+        location: { search }, WebAssembly: wasm ? WebAssembly : undefined,
+        loadState: async (_version: string, _signal: AbortSignal, count: number, shell: boolean) => {
+            fetches.push(count);
+            shellFetches.push(shell);
+            return new ArrayBuffer(1);
+        },
         navigator: { connection: { saveData } },
         window: { innerHeight: 800, matchMedia: () => ({ matches: reduced }), addEventListener: handlers.set.bind(handlers) },
         document: {
@@ -53,7 +59,7 @@ function mount(mode = "nearby", saveData = false, reduced = false, wasm = true) 
         },
     });
     return {
-        button, frames, fetches, sent, focused: () => focused, disconnected: () => disconnected,
+        button, frames, fetches, shellFetches, sent, focused: () => focused, disconnected: () => disconnected,
         isObserved: () => !!intersect,
         intersect: (isIntersecting: boolean) => intersect?.([{ isIntersecting }]),
         click: () => handlers.get("click")?.(null),
@@ -113,4 +119,24 @@ test("without WebAssembly the button opens the unsupported message without downl
         assert.deepEqual(app.frames, [terminalEmbedSrc]);
         assert.deepEqual(app.fetches, []);
     }
+});
+
+test("Projects defaults to the quick shell while the dedicated terminal opts into it", () => {
+    const nearby = mount("nearby", false, false, true, "4");
+    nearby.intersect(true);
+    assert.deepEqual(nearby.frames, [shellEmbedSrc]);
+    assert.deepEqual(nearby.fetches, [4]);
+    assert.deepEqual(nearby.shellFetches, [true]);
+
+    const tutorial = mount("immediate", false, false, true, "4");
+    assert.deepEqual(tutorial.frames, [terminalEmbedSrc]);
+    assert.deepEqual(tutorial.shellFetches, [false]);
+
+    const quick = mount("immediate", false, false, true, "4", "?mode=shell");
+    assert.deepEqual(quick.frames, [shellEmbedSrc]);
+    assert.deepEqual(quick.fetches, [4]);
+
+    const olderAssets = mount("immediate", false, false, true, undefined, "?mode=shell");
+    assert.deepEqual(olderAssets.frames, [terminalEmbedSrc]);
+    assert.deepEqual(olderAssets.fetches, [14]);
 });

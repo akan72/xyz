@@ -185,6 +185,12 @@ test("the terminal mounts from its page script on /terminal and /projects, and t
     const projects = doc("projects.html").querySelector(".terminal-figure");
     assert.equal(projects?.querySelector("button")?.text, "Start the terminal");
     assert.equal(projects?.getAttribute("data-autostart"), "nearby");
+    const shellCount = "terminal-assets/shell/count.json";
+    const shellParts = existsSync(`dist/${shellCount}`) ? dist(shellCount).trim() : undefined;
+    assert.equal(page.querySelector(".terminal-figure")?.getAttribute("data-shell-parts"), shellParts);
+    assert.equal(projects?.getAttribute("data-shell-parts"), shellParts);
+    assert.equal(Boolean(page.querySelector('a[href="/terminal?mode=shell"]')), Boolean(shellParts));
+    assert.equal(Boolean(projects?.querySelector('figcaption a[href="/terminal"]')), Boolean(shellParts));
     for (const file of htmlFiles.filter(file => file !== "terminal.html")) {
         assert.doesNotMatch(dist(file), /\/terminal-(?:embed|assets\/)/, file);
     }
