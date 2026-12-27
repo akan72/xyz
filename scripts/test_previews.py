@@ -1,10 +1,11 @@
 """Tests for PR previews: scripts/preview-url.sh, scripts/delete-preview.sh,
-the [previews] block in wrangler.toml and the two workflows that use them.
+the [previews] block in wrangler.toml and the workflows that use them.
 Run: python3 -m unittest discover -s scripts"""
 
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -12,7 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEPLOY = ROOT / ".github/workflows/deploy.yml"
+PREVIEW = ROOT / ".github/workflows/pr-preview.yml"
 CLEANUP = ROOT / ".github/workflows/pr-preview-cleanup.yml"
+WORKFLOWS = (DEPLOY, PREVIEW, CLEANUP)
 
 
 def run(args, env=None):
@@ -167,7 +170,6 @@ class WranglerConfigTests(unittest.TestCase):
 
     def test_declares_every_binding_again_for_previews(self):
         previews = self.config.get("previews", {})
-        self.assertEqual(previews.get("r2_buckets"), self.config["r2_buckets"])
         for key in BINDING_KEYS:
             if key in self.config:
                 if key == "vars":
@@ -183,6 +185,11 @@ class WranglerConfigTests(unittest.TestCase):
                         self.assertEqual(len(prices), 1)
                         self.assertNotIn(prices[0]["id"], production_ids, "Live previews require isolated storage")
                     self.assertEqual(preview, production)
+                elif key == "r2_buckets":
+                    self.assertEqual(
+                        {b["binding"] for b in previews.get(key, [])},
+                        {b["binding"] for b in self.config[key]},
+                    )
                 elif key == "kv_namespaces":
                     production = [b for b in self.config[key] if b["binding"] != "VESTA_PRICES"]
                     preview = [b for b in previews.get(key, []) if b["binding"] != "VESTA_PRICES"]
@@ -192,6 +199,23 @@ class WranglerConfigTests(unittest.TestCase):
                     self.assertTrue(production_ids.isdisjoint(preview_ids), "PR previews must not read production market snapshots")
                 else:
                     self.assertEqual(previews.get(key), self.config[key], f"[previews] is missing {key}")
+
+
+    def test_preview_deploy_guard_rejects_shared_r2_and_accepts_separate_buckets(self):
+        guard = ROOT / "scripts/check-preview-bindings.py"
+        template = "\n".join((
+            "[[r2_buckets]]", 'bucket_name = "production"',
+            "[[previews.r2_buckets]]", 'bucket_name = "{}"',
+        ))
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "wrangler.toml"
+            config.write_text(template.format("production"))
+            result = run([sys.executable, str(guard), str(config)])
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("require a separate R2 bucket", result.stderr)
+            config.write_text(template.format("preview"))
+            result = run([sys.executable, str(guard), str(config)])
+            self.assertEqual((result.returncode, result.stderr), (0, ""))
 
 
 class WorkflowTests(unittest.TestCase):
@@ -206,13 +230,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("site-files-bin/verify-endpoints http://127.0.0.1:8787 --cig-id=1", endpoints)
 
     def test_give_the_cloudflare_secrets_only_to_the_deploy_and_delete_steps(self):
-        for path, allowed in [(DEPLOY, ["Deploy to production", "Deploy PR preview"]), (CLEANUP, ["Delete preview"])]:
+        for path, allowed in [(DEPLOY, ["Deploy to production"]), (PREVIEW, ["Deploy PR preview"]), (CLEANUP, ["Delete preview"])]:
             with_secrets = [name for name, text in steps(path) if "secrets." in text]
             self.assertEqual(with_secrets, allowed, path.name)
             self.assertEqual(path.read_text().count("secrets."), sum(t.count("secrets.") for _, t in steps(path)))
 
     def test_pr_previews_never_run_wrangler_deploy_or_print_the_preview_json(self):
-        preview = dict(steps(DEPLOY))["Deploy PR preview"]
+        preview = dict(steps(PREVIEW))["Deploy PR preview"]
         self.assertNotRegex(preview, r"\bdeploy\b")
         # The JSON reaches the log, where GitHub masks the token owner's
         # email (CLOUDFLARE_EMAIL), and scripts/preview-url.sh reads the URL
@@ -222,15 +246,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('URL="$(sh scripts/preview-url.sh /tmp/preview.log)"', preview)
 
     def test_only_the_production_step_runs_wrangler_deploy(self):
-        deploys = [name for name, text in steps(DEPLOY) if re.search(r"wrangler\S*\s+deploy\b(?! --dry-run)", text)]
-        self.assertEqual(deploys, ["Deploy to production"])
+        for path in WORKFLOWS:
+            deploys = [name for name, text in steps(path) if re.search(r"wrangler\S*\s+deploy\b(?! --dry-run)", text)]
+            self.assertEqual(deploys, ["Deploy to production"] if path == DEPLOY else [], path.name)
         production = dict(steps(DEPLOY))["Deploy to production"]
         self.assertIn("if: github.event_name == 'push'", production)
 
     def test_give_every_step_with_the_token_the_email_secret_and_stop_without_it(self):
         # wrangler names the email of the account that owns the token, and
         # GitHub masks a secret only in the log of a job that uses it
-        for path in (DEPLOY, CLEANUP):
+        for path in WORKFLOWS:
             for name, text in steps(path):
                 if "secrets.CLOUDFLARE_API_TOKEN" not in text:
                     continue
@@ -243,7 +268,7 @@ class WorkflowTests(unittest.TestCase):
     def test_run_blocks_parse_as_bash(self):
         # The shell GitHub runs them with; an apostrophe inside "${X:?...}"
         # once broke a step this way
-        for path in (DEPLOY, CLEANUP):
+        for path in WORKFLOWS:
             for name, text in steps(path):
                 block = re.search(r"^ {6}[- ] run: \|\n((?: {10}.*\n?|\s*\n)+)", text + "\n", re.M)
                 line = re.search(r"^ {6}[- ] run: (?!\|)(.+)$", text, re.M)
@@ -261,7 +286,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(package["devDependencies"]["wrangler"], r"^\d+\.\d+\.\d+$")
         lock = json.loads((ROOT / "package-lock.json").read_text())
         self.assertEqual(lock["packages"]["node_modules/wrangler"]["version"], package["devDependencies"]["wrangler"])
-        for path in (DEPLOY, CLEANUP):
+        for path in WORKFLOWS:
             text = path.read_text()
             self.assertNotIn("wrangler@", text, path.name)
             self.assertNotIn("npx --yes", text, path.name)
@@ -288,10 +313,46 @@ class WorkflowTests(unittest.TestCase):
         for build_step in ("cargo ", "worker-build", "npm run build", "rust-cache", "astro", "terminal/build.sh"):
             self.assertNotIn(build_step, deploy)
         self.assertLess(deploy.index("sh scripts/no-build-config.sh"), deploy.index("secrets."))
-        for name in ("Deploy to production", "Deploy PR preview"):
-            for call in re.findall(r"wrangler (?:deploy|preview)\b[^\n]*", dict(steps(DEPLOY))[name]):
-                self.assertIn("--config ", call, f"{name}: {call}")
-                self.assertNotIn("--config wrangler.toml", call, f"{name}: {call}")
+        for call in re.findall(r"wrangler deploy\b[^\n]*", dict(steps(DEPLOY))["Deploy to production"]):
+            self.assertIn("--config ", call, call)
+            self.assertNotIn("--config wrangler.toml", call, call)
+
+    def test_preview_job_builds_nothing_and_deploys_the_prs_tested_build(self):
+        workflow = PREVIEW.read_text()
+        self.assertIn("run-id: ${{ github.event.workflow_run.id }}", workflow)
+        self.assertIn("path: ${{ runner.temp }}/worker", workflow)
+        self.assertIn('mv "$RUNNER_TEMP/worker/$d" "$d"', workflow)
+        for build_step in ("cargo ", "worker-build", "npm run build", "rust-cache", "astro", "terminal/build.sh"):
+            self.assertNotIn(build_step, workflow)
+        self.assertLess(workflow.index("python3 scripts/check-preview-bindings.py"), workflow.index("secrets."))
+        self.assertLess(workflow.index("sh scripts/no-build-config.sh"), workflow.index("secrets."))
+        self.assertIn("conclusion == 'success'", workflow)
+
+    def test_pull_request_runs_never_get_the_cloudflare_secrets(self):
+        # A pull_request run uses the PR's own workflow files, so a PR could
+        # change any step in it. Only runs of the default branch's files get
+        # the secrets: pushes, workflow_run and pull_request_target, through
+        # the `cloudflare` environment that only master can use.
+        deploy = DEPLOY.read_text().split("  deploy:\n", 1)[1]
+        self.assertIn("    if: github.event_name == 'push'\n", deploy)
+        self.assertIn("    environment: cloudflare\n", deploy)
+        triggers = {PREVIEW: "workflow_run", CLEANUP: "pull_request_target"}
+        for path, trigger in triggers.items():
+            on = re.search(r"^on:\n((?:  .*\n)+)", path.read_text(), re.M).group(1)
+            self.assertEqual(re.findall(r"^  (\w+):", on, re.M), [trigger], path.name)
+            self.assertIn("    environment: cloudflare\n", path.read_text(), path.name)
+            self.assertIn("head.repo.full_name == github.repository" if path == CLEANUP else "head_repository.full_name == github.repository", path.read_text())
+
+    def test_default_branch_workflows_never_run_the_prs_files(self):
+        # Checking out the PR in a workflow_run or pull_request_target job
+        # would run its scripts and wrangler next to the token
+        for path in (PREVIEW, CLEANUP):
+            for name, text in steps(path):
+                if "actions/checkout@" in text:
+                    self.assertNotIn("ref:", text, f"{path.name}: {name}")
+                if re.search(r"^ {8}run:", text, re.M):
+                    # PR-controlled strings go into a step's env, not its script
+                    self.assertNotRegex(text.split("run:", 1)[1], r"\$\{\{\s*(github\.event|steps\.)", f"{path.name}: {name}")
 
     def test_no_build_config_drops_only_the_build_table(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -304,7 +365,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(deployed, expected)
 
     def test_dont_leave_the_github_token_in_git_config(self):
-        for path in (DEPLOY, CLEANUP):
+        for path in WORKFLOWS:
             for name, text in steps(path):
                 if "actions/checkout@" in text:
                     self.assertIn("persist-credentials: false", text, f"{path.name}: {name or text.splitlines()[0]}")
@@ -312,7 +373,7 @@ class WorkflowTests(unittest.TestCase):
     def test_give_every_top_level_block_a_value(self):
         # GitHub rejects a workflow with an empty top-level block (say, `env:`
         # after its last variable is removed) and runs none of its jobs
-        for path in (DEPLOY, CLEANUP):
+        for path in WORKFLOWS:
             lines = path.read_text().splitlines()
             for i, line in enumerate(lines):
                 if re.match(r"^[\w-]+:\s*$", line):

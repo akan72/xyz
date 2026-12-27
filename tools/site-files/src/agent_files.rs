@@ -238,7 +238,7 @@ fn body_markdown(doc: &mut Html, title: &str, url: &Url) -> Result<String> {
     // "Last updated" line (the copy's Source line already gives the date)
     let mut left_out = ids(
         doc,
-        "script, style, button, canvas, .last-updated, [data-post-contents], a[download], [hidden], [aria-hidden=\"true\"]",
+        "script, style, button, canvas, .last-updated, [data-post-contents], [data-post-share], a[download], [hidden], [aria-hidden=\"true\"]",
     );
     for id in left_out.drain(..) {
         doc.tree.get_mut(id).expect("a node").detach();
