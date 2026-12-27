@@ -70,3 +70,13 @@ and both WebAssembly modules over the snapshot parts. The first guest file
 read starts the startup pack download, so background jobs can wait for it
 while the tutorial and shell respond. The generated
 `public/terminal-assets/` directory is not checked in.
+
+### Measuring the explorer
+
+With the image assets built, serve the site through a local Worker so the
+sandbox headers apply. In a Python environment with Playwright and Chromium,
+run `python3 terminal/benchmark-explorer.py http://127.0.0.1:8787`. The
+benchmark opens fresh contexts and times navigation through a file listing
+and a typed printf command. It checks that the frame is opaque and that the
+browser did not request any VM assets. It imposes no network throttling.
+Use `python3 terminal/test_explore_files.py` to check the build-time allowlist.
