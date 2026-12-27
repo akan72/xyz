@@ -160,6 +160,23 @@ impl Site {
 }
 
 fn terminal_frame(site: &Site) -> Result<()> {
+    let explorer = site.get("/terminal-explore", ANY)?;
+    equal(&explorer.status, &200)?;
+    let sandbox: Vec<_> = explorer
+        .header("content-security-policy")
+        .split(';')
+        .map(str::trim)
+        .collect();
+    for rule in [
+        "default-src 'none'",
+        "sandbox allow-scripts",
+        "frame-ancestors 'self'",
+        "worker-src blob:",
+        "connect-src 'none'",
+    ] {
+        ensure!(sandbox.contains(&rule), "the explorer has no {rule}");
+    }
+    equal(explorer.header("referrer-policy"), "no-referrer")?;
     let reply = site.get("/terminal-embed", ANY)?;
     equal(&reply.status, &200)?;
     let policy: Vec<_> = reply

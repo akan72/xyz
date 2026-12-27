@@ -101,6 +101,7 @@ if (( failed )); then
     echo "The secret scan, pack recording or snapshot checks failed" >&2
     exit 1
 fi
+python3 explore-files.py "$WORK/rootfs.tar" "$WORK/assets/explore.json"
 rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json"
 
 # Small parts so a dropped connection retries 2 MB, not the whole snapshot.
@@ -113,7 +114,7 @@ for mode in state shell; do
 done
 (
     cd "$WORK/assets"
-    sha256sum state/part-* state/count.json shell/part-* shell/count.json packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
+    sha256sum explore.json state/part-* state/count.json shell/part-* shell/count.json packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
 )
 
 if [[ -n "$(find "$WORK/assets" -type f -size +25M -print -quit)" ]] ||

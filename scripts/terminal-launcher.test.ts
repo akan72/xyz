@@ -9,7 +9,7 @@ import { shellEmbedSrc, terminalEmbedSrc } from "../site/scripts/terminal-assets
 const launcher = stripTypeScriptTypes(readFileSync(new URL("../site/scripts/terminal-launcher.ts", import.meta.url), "utf8"))
     .replace(/^import .*\n/, "");
 
-function mount(mode = "nearby", saveData = false, reduced = false, wasm = true, shellParts?: string, search = "") {
+function mount(mode = "nearby", saveData = false, reduced = false, wasm = true, shellParts?: string, search = "", explorer?: string) {
     const handlers = new Map<string, (event: unknown) => void>();
     const button = { textContent: "Start the terminal", addEventListener: handlers.set.bind(handlers), focus() {} };
     const body = {};
@@ -30,7 +30,7 @@ function mount(mode = "nearby", saveData = false, reduced = false, wasm = true, 
     const caption = { before() { frames.push(frame.src); } };
     const elements: Record<string, object> = { button, figcaption: caption };
     const figure = {
-        dataset: { autostart: mode, stateParts: "14", assetVersion: "test", shellParts },
+        dataset: { autostart: mode, stateParts: "14", assetVersion: "test", shellParts, explorer },
         isConnected: true,
         closest: () => null,
         querySelector: (selector: string) => elements[selector],
@@ -121,7 +121,7 @@ test("without WebAssembly the button opens the unsupported message without downl
     }
 });
 
-test("Projects defaults to the quick shell while the dedicated terminal opts into it", () => {
+test("Without an explorer Projects defaults to the quick shell while the dedicated terminal opts into it", () => {
     const nearby = mount("nearby", false, false, true, "4");
     nearby.intersect(true);
     assert.deepEqual(nearby.frames, [shellEmbedSrc]);
@@ -139,4 +139,27 @@ test("Projects defaults to the quick shell while the dedicated terminal opts int
     const olderAssets = mount("immediate", false, false, true, undefined, "?mode=shell");
     assert.deepEqual(olderAssets.frames, [terminalEmbedSrc]);
     assert.deepEqual(olderAssets.fetches, [14]);
+});
+
+test("the explorer never requests a Linux snapshot, including after stop and restart", () => {
+    const projects = mount("nearby", false, false, true, "9", "", "yes");
+    projects.intersect(true);
+    assert.deepEqual(projects.frames, ["/terminal-explore"]);
+    projects.message({ type: "terminal:state-request" });
+    assert.deepEqual(projects.sent, []);
+    projects.click();
+    projects.click();
+    assert.deepEqual(projects.frames, ["/terminal-explore"]);
+    assert.deepEqual(projects.fetches, []);
+
+    const selected = mount("immediate", false, false, true, "9", "?mode=explore", "yes");
+    assert.deepEqual(selected.frames, ["/terminal-explore"]);
+    assert.deepEqual(selected.fetches, []);
+    const linux = mount("immediate", false, false, true, "9", "?mode=shell", "yes");
+    assert.deepEqual(linux.frames, [shellEmbedSrc]);
+    assert.deepEqual(linux.fetches, [9]);
+    const saver = mount("nearby", true, false, true, "9", "", "yes");
+    assert.deepEqual(saver.frames, []);
+    saver.click();
+    assert.deepEqual(saver.frames, ["/terminal-explore"]);
 });
