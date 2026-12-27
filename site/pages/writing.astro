@@ -12,7 +12,7 @@ const caseStudies = await getCaseStudies();
         <ul>
             {posts.map((post) => (
                 <li>
-                    <time datetime={formatDate(post.data.date)}>{formatDate(post.data.date)}</time>
+                    <time datetime={formatDate(post.data.date)}>{formatDate(post.data.date)}</time>{" "}
                     <a href={`/writing/${post.id}`}>{post.data.title}</a>
                     {post.data.draft && <em>(draft)</em>}
                 </li>
@@ -28,7 +28,7 @@ const caseStudies = await getCaseStudies();
             <ul>
                 {caseStudies.map(({ data }) => (
                     <li>
-                        <time datetime={formatDate(data.date)}>{formatDate(data.date)}</time>
+                        <time datetime={formatDate(data.date)}>{formatDate(data.date)}</time>{" "}
                         <span><a href={data.url} target="_blank">{data.title}</a> <span class="publisher">({data.publisher})</span></span>
                     </li>
                 ))}

@@ -1,6 +1,7 @@
 //! Turns part of a page into Markdown, with the rules of
 //! [Turndown](https://github.com/mixmark-io/turndown) 7.2, set to `#` headings,
-//! `-` bullets and fenced code, which made these files before.
+//! `-` bullets and fenced code, which made these files before. Tables, which it
+//! would break up into a line per cell, become Markdown tables.
 
 use ego_tree::{NodeId, NodeRef};
 use scraper::{Html, Node};
@@ -230,6 +231,9 @@ fn join(before: &str, after: &str) -> String {
 }
 
 fn element(node: Ref, in_code: bool) -> String {
+    if tag(node) == "table" {
+        return table(node);
+    }
     let in_code = in_code || tag(node) == "code";
     let content = children(node, in_code);
     let (leading, trailing) = flanking_whitespace(node);
@@ -239,6 +243,57 @@ fn element(node: Ref, in_code: bool) -> String {
         content.trim_matches(is_space)
     };
     [leading, replacement(node, content), trailing].concat()
+}
+
+/// A table with one line per row. Markdown needs a header row, so a table
+/// without one gets an empty one.
+fn table(node: Ref) -> String {
+    let is_cell = |node: &Ref| matches!(tag(*node), "th" | "td");
+    let mut rows = Vec::new();
+    let mut has_header = false;
+    for row in node.descendants().filter(|node| tag(*node) == "tr") {
+        let mut cells = Vec::new();
+        for cell in row.children().filter(is_cell) {
+            let content = children(cell, false).replace('|', "\\|");
+            cells.push(
+                content
+                    .split(is_space)
+                    .filter(|word| !word.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
+            let span = attr(cell, "colspan")
+                .and_then(|span| span.parse().ok())
+                .unwrap_or(1);
+            cells.extend((1..span).map(|_| String::new()));
+        }
+        if rows.is_empty() {
+            has_header = row.children().filter(is_cell).all(|cell| tag(cell) == "th");
+        }
+        if !cells.is_empty() {
+            rows.push(cells);
+        }
+    }
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    if columns == 0 {
+        return String::new();
+    }
+    if !has_header {
+        rows.insert(0, Vec::new());
+    }
+    let mut lines: Vec<String> = rows
+        .into_iter()
+        .map(|mut cells| {
+            cells.resize(columns, String::new());
+            format!("| {} |", cells.join(" | "))
+        })
+        .collect();
+    lines.insert(1, format!("|{}", " --- |".repeat(columns)));
+    let caption = node.children().find(|child| tag(*child) == "caption");
+    let caption = caption.map_or(String::new(), |caption| {
+        format!("{}\n\n", children(caption, false).trim())
+    });
+    format!("\n\n{caption}{}\n\n", lines.join("\n"))
 }
 
 fn is_blank(node: Ref) -> bool {
@@ -487,6 +542,21 @@ mod tests {
         assert_eq!(
             convert("<pre><code class=\"language-md\">```\nx\n</code></pre>"),
             "````md\n```\nx\n````"
+        );
+    }
+
+    #[test]
+    fn tables_keep_their_rows_and_columns() {
+        assert_eq!(
+            convert("<p>x</p><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody>
+                <tr><td><p>a | <b>b</b></p></td> <td>c<br>d</td></tr><tr><td>e</td></tr></tbody></table><p>y</p>"),
+            "x\n\n| A | B |\n| --- | --- |\n| a \\| **b** | c d |\n| e |  |\n\ny"
+        );
+        assert_eq!(
+            convert(
+                "<ul><li>x<table><caption>C</caption><tr><td colspan=2>a</td></tr></table></li></ul>"
+            ),
+            "-   x\n    \n    C\n    \n    |  |  |\n    | --- | --- |\n    | a |  |"
         );
     }
 
