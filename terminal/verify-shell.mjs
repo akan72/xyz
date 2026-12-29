@@ -30,8 +30,8 @@ vm.add_listener("emulator-loaded", () => {
         return load(sha, size);
     };
     tty.resize(120, 32);
-    tty.key("\x01r");
-    tty.key(" [[ $PWD = $HOME/dotfiles && $USER = visitor && -n $TMUX && -n $ZSH_VERSION && -f /run/trimmed ]] && printf 'prompt-%s\\n' ready\r");
+    tty.key("\x0c");
+    tty.key(" [[ $PWD = $HOME/dotfiles && $USER = visitor && -z $TMUX && -n $ZSH_VERSION && -f /run/trimmed ]] && printf 'prompt-%s\\n' ready\r");
 });
 vm.add_listener("virtio-console0-output-bytes", async bytes => {
     output += decoder.decode(bytes, { stream: true });
@@ -39,7 +39,7 @@ vm.add_listener("virtio-console0-output-bytes", async bytes => {
     if (phase === "prompt" && text.includes("prompt-ready")) {
         phase = "files";
         disk.resolve();
-        tty.key(" [[ $(ls /sys/class/net) = lo ]] && command -v nvim && printf 'offline-%s\\n' verified\r");
+        tty.key(" [[ $(ls /sys/class/net) = lo ]] && command -v tmux && command -v nvim && printf 'offline-%s\\n' verified\r");
         return;
     }
     if (phase !== "files" || !text.includes("offline-verified")) return;
@@ -47,7 +47,7 @@ vm.add_listener("virtio-console0-output-bytes", async bytes => {
     // Give ls and the dynamic loader their own small pack, ahead of the editors.
     writeFileSync(dir + "shell-files.json", JSON.stringify([...files]));
     clearTimeout(timer);
-    console.log("Verified offline tmux shell in", Math.round(performance.now() - started), "ms");
+    console.log("Verified offline zsh shell in", Math.round(performance.now() - started), "ms");
     await vm.stop();
     vm.destroy();
 });

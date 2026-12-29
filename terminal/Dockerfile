@@ -23,10 +23,12 @@ RUN --mount=type=bind,from=certs,source=/etc/ssl/certs/ca-certificates.crt,targe
  && echo 'deb https://snapshot.debian.org/archive/debian/20261224T000000Z trixie main' > /etc/apt/sources.list \
  && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update --error-on=any \
  && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem -o Acquire::Retries=5 install -y --no-install-recommends \
-        build-essential bc bison flex libelf-dev libssl-dev xz-utils gcc-i686-linux-gnu libc6-dev-i386-cross
+        build-essential patch bc bison flex libelf-dev libssl-dev xz-utils gcc-i686-linux-gnu libc6-dev-i386-cross
 ADD --checksum=sha256:392e4f76ff9c70efabf4dc6d35ed340934b8b8c58e1c02fe8e19c53d842d37d5 https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.123.tar.xz /linux.tar.xz
 WORKDIR /linux
 RUN --network=none tar -xf /linux.tar.xz --strip-components=1
+COPY trim-9p.patch /tmp/
+RUN --network=none patch -p1 --fuzz=0 < /tmp/trim-9p.patch
 COPY linux.config .config
 ENV ARCH=i386 CROSS_COMPILE=i686-linux-gnu- KBUILD_BUILD_USER=terminal KBUILD_BUILD_HOST=xyz KBUILD_BUILD_TIMESTAMP="2026-01-01 00:00:00 UTC"
 RUN --network=none make olddefconfig && make -j"$(nproc)" bzImage

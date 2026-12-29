@@ -3,8 +3,6 @@ import type { V86Options } from "v86";
 export function vmOptions(files: string, shell = false): V86Options {
     return {
         wasm_path: files + "v86.wasm",
-        bios: { url: files + "seabios.bin" },
-        vga_bios: { url: files + "vgabios.bin" },
         memory_size: (shell ? 256 : 512) * 1024 * 1024,
         // The terminal uses virtio, so reserve only v86's minimum VGA buffer.
         vga_memory_size: 256 * 1024,

@@ -9,7 +9,7 @@ import { shellEmbedSrc, terminalEmbedSrc } from "../site/scripts/terminal-assets
 const launcher = stripTypeScriptTypes(readFileSync(new URL("../site/scripts/terminal-launcher.ts", import.meta.url), "utf8"))
     .replace(/^import .*\n/, "");
 
-function mount(mode = "nearby", saveData = false, reduced = false, wasm = true, shellParts?: string, search = "", explorer?: string) {
+function mount(mode = "nearby", saveData = false, reduced = false, wasm = true, shellParts?: string, search = "", explorer?: string, early?: object) {
     const handlers = new Map<string, (event: unknown) => void>();
     const button = { textContent: "Start the terminal", addEventListener: handlers.set.bind(handlers), focus() {} };
     const body = {};
@@ -46,6 +46,7 @@ function mount(mode = "nearby", saveData = false, reduced = false, wasm = true, 
         navigator: { connection: { saveData } },
         window: { innerHeight: 800, matchMedia: () => ({ matches: reduced }), addEventListener: handlers.set.bind(handlers) },
         document: {
+            querySelector: (selector: string) => selector === "script[data-shell-version]" ? early : null,
             body, activeElement: body, createElement: () => frame,
             addEventListener: handlers.set.bind(handlers), querySelectorAll: () => [figure],
         },
@@ -162,4 +163,49 @@ test("the explorer never requests a Linux snapshot, including after stop and res
     assert.deepEqual(saver.frames, []);
     saver.click();
     assert.deepEqual(saver.frames, ["/terminal-explore"]);
+});
+
+test("the shell consumes its page download exactly once and stops it with the frame", async () => {
+    const controller = new AbortController();
+    const buffer = new ArrayBuffer(8);
+    const early = { dataset: { shellVersion: "test" }, download: { controller, state: Promise.resolve(buffer) } };
+    const app = mount("immediate", false, false, true, "1", "?mode=shell", "yes", early);
+    assert.deepEqual(app.fetches, []);
+    app.message({ type: "terminal:state-request" });
+    await setImmediate();
+    assert.equal((app.sent.at(-1) as { buffer: ArrayBuffer }).buffer, buffer);
+    app.click();
+    assert.ok(controller.signal.aborted);
+    app.click();
+    assert.deepEqual(app.fetches, [1]);
+    const stale = { dataset: { shellVersion: "old" }, download: { controller, state: Promise.resolve(buffer) } };
+    assert.deepEqual(mount("immediate", false, false, true, "1", "?mode=shell", "yes", stale).fetches, [1]);
+});
+
+test("the early request respects data preferences and only fetches a versioned single-part shell", () => {
+    const source = readFileSync(new URL("../site/pages/terminal.astro", import.meta.url), "utf8");
+    const early = source.match(/<script [^>]*data-shell-version[^>]*>([\s\S]*?)<\/script>/)![1];
+    const calls: string[] = [];
+    function visit(search: string, saveData = false, reduced = false, wasm = true, shellVersion = "v1") {
+        runInNewContext(early, {
+            AbortController, URLSearchParams, WebAssembly: wasm ? WebAssembly : undefined,
+            document: { currentScript: { dataset: { shellVersion } } },
+            location: { search }, navigator: { connection: { saveData } },
+            matchMedia: () => ({ matches: reduced }),
+            fetch: (url: string, options: RequestInit) => {
+                calls.push(url);
+                assert.equal(options.credentials, "omit");
+                return Promise.resolve(new Response("state"));
+            },
+        });
+    }
+    visit("");
+    visit("?mode=explore");
+    visit("?mode=shell", true);
+    visit("?mode=shell", false, true);
+    visit("?mode=shell", false, false, false);
+    visit("?mode=shell", false, false, true, "");
+    assert.deepEqual(calls, []);
+    visit("?mode=shell");
+    assert.deepEqual(calls, ["/terminal-assets/shell/part-000?v=v1"]);
 });

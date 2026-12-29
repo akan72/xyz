@@ -7,9 +7,10 @@ Security Policy allowing downloads only from the public terminal asset path.
 Stopping the terminal or leaving the page discards the guest's writes.
 
 The /terminal?mode=shell link and builds without the explorer on /projects load a
-separate one-pane snapshot when the build provides it. This starts in zsh
-with the same dotfiles in tmux. The shell gets 256 MiB of RAM and the
-three-pane tutorial gets 512 MiB. Both use a pinned 32-bit Linux kernel
+separate snapshot when the build provides it. It opens zsh directly on
+the virtio console in `~/dotfiles`. Type `tmux` to start a multiplexer.
+The shell gets 256 MiB of RAM and the three-pane tutorial gets 512 MiB.
+Both use a pinned 32-bit Linux kernel
 built for v86 with the console and 9p root driver built in. No initramfs
 or kernel modules are needed. Neovim and vimtutor are available on demand
 and their first launch can take longer. The build checks the compact snapshot
@@ -61,8 +62,13 @@ wrangler dev --local
 Use the local Worker rather than the Astro server to check the iframe's
 production security headers. CI caches the scanned files by terminal source
 and dependency lockfile and deploys them through Workers Static Assets.
-The build warms zsh with a bracketed paste, removes the command from
-history and drops unused pages from the shell snapshot. A replay checks
+
+The shell boot sets read-ahead to zero and primes zsh with a bracketed paste.
+A small patch to the pinned kernel lets the build's privileged `drop_caches`
+request also unmap regular files on 9p. Linux can reclaim clean pages
+while retaining private changes. The tutorial never requests this trim.
+The builder resizes the console and exercises line editing and execution
+again, leaving the command out of history. A replay checks
 that a real command finishes with guest disk reads blocked. After releasing
 the reads it records the files needed by `ls` and puts them in one pack.
 The frame includes just those index entries. Other guest programs fetch
@@ -70,11 +76,14 @@ the full index on demand. The generated `public/terminal-assets/` directory
 is not checked in.
 
 The parent downloads up to three versioned snapshot parts at a time without
-credentials. The sandbox transfers the assembled state to its dedicated
+credentials. For a single-part shell, the page starts the request in the
+head and hands it to the launcher. Save-Data and reduced-data preferences
+still require an explicit start. Only the build fetches the firmware.
+The sandbox transfers the assembled state to its dedicated
 worker, which has already started preparing the CPU. The worker clears
 only nonzero words in fresh RAM and restores the compressed v86 state.
-Ghostty stays on the frame's main thread. The first redraw uses a simple
-tmux window label. After five seconds, tmux renders the window list and
+Ghostty stays on the frame's main thread. The tutorial initially shows a
+simple tmux window label. After five seconds, tmux renders the window list and
 clock with native formats and the theme's Powerline glyphs. This keeps
 the two-second refresh without launching recurring shell jobs. The original
 plugin settings remain in the guest's dotfiles.

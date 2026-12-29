@@ -6,8 +6,6 @@ import { type PackIndex, createPackLoader, fetchAsset, versionedAsset } from "./
 export type Prepare = {
     type: "prepare";
     wasm: WebAssembly.Module;
-    bios: ArrayBuffer;
-    vgaBios: ArrayBuffer;
     files: string;
     version: string;
     shell: boolean;
@@ -46,12 +44,10 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
 
 // Instantiate the CPU and allocate RAM while the parent downloads the snapshot.
 // Only the sandbox draws the terminal. The VM thread never touches the DOM.
-async function prepare({ files, shell, version, wasm, bios, vgaBios, promptFiles }: Prepare) {
+async function prepare({ files, shell, version, wasm, promptFiles }: Prepare) {
     const emulator = new V86({
         ...vmOptions(files, shell),
         wasm_fn: async (imports) => (await WebAssembly.instantiate(wasm, imports)).exports,
-        bios: { buffer: bios },
-        vga_bios: { buffer: vgaBios },
         filesystem: { baseurl: files + "packs/" },
         autostart: false,
     });
@@ -106,7 +102,7 @@ async function prepare({ files, shell, version, wasm, bios, vgaBios, promptFiles
     async function restore(state: ArrayBuffer, cols: number, rows: number) {
         await restoreMemory(() => emulator.restore_state(state));
         resize(cols, rows);
-        send("\x01r");
+        send(shell ? "\x0c" : "\x01r");
         await emulator.run();
     }
     return { restore, resize, send };
