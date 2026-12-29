@@ -1,8 +1,7 @@
 #!/bin/sh
 # Sets up the VM before the console logs in (run by busybox init, see
-# terminal/inittab). The initramfs has already mounted the root over 9p and
-# /dev, /proc and /sys. There's no udev, so the device permissions it would
-# set are set here.
+# terminal/inittab). Linux mounts the 9p root and devtmpfs directly.
+# There's no udev, so set the device permissions here.
 mount -t proc proc /proc 2>/dev/null
 mount -t sysfs sysfs /sys 2>/dev/null
 mountpoint -q /dev || mount -t devtmpfs devtmpfs /dev
@@ -17,7 +16,6 @@ ln -sf pts/ptmx /dev/ptmx
 mount -t tmpfs -o mode=1777 tmpfs /dev/shm
 mount -t tmpfs -o mode=755 tmpfs /run
 mount -t tmpfs -o mode=1777 tmpfs /tmp
-modprobe virtio_console
 hostname xyz
 
 # One-shot build helper. Only the shell image requests a cache trim. No

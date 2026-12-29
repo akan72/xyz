@@ -8,7 +8,10 @@ Stopping the terminal or leaving the page discards the guest's writes.
 
 The /terminal?mode=shell link and builds without the explorer on /projects load a
 separate one-pane snapshot when the build provides it. This starts in zsh
-with the same dotfiles in tmux. Neovim and vimtutor are available on demand
+with the same dotfiles in tmux. The shell gets 256 MiB of RAM and the
+three-pane tutorial gets 512 MiB. Both use a pinned 32-bit Linux kernel
+built for v86 with the console and 9p root driver built in. No initramfs
+or kernel modules are needed. Neovim and vimtutor are available on demand
 and their first launch can take longer. The build checks the compact snapshot
 offline before splitting it into shell parts. Both sets of parts must be
 deployed with the matching pack index and version file. A build with no
@@ -58,18 +61,41 @@ wrangler dev --local
 Use the local Worker rather than the Astro server to check the iframe's
 production security headers. CI caches the scanned files by terminal source
 and dependency lockfile and deploys them through Workers Static Assets.
-The guest filesystem ships in static chunks, with one copy of each file and
-separate chunks for the first interactive prompt and the most-used tools. The VM
-snapshot waits for the shell to accept a bracketed paste and run its first
-command without retaining history, and leaves out freed boot pages. The parent
-page downloads the public snapshot without credentials and transfers it to
-the sandbox while the emulator loads. This lets the browser reuse the snapshot
-across otherwise unrelated opaque-origin frames. The snapshot uses a 32 MiB
-zstd window to compress repeated pages, and the browser prioritizes the frame
-and both WebAssembly modules over the snapshot parts. The first guest file
-read starts the startup pack download, so background jobs can wait for it
-while the tutorial and shell respond. The generated
-`public/terminal-assets/` directory is not checked in.
+The build warms zsh with a bracketed paste, removes the command from
+history and drops unused pages from the shell snapshot. A replay checks
+that a real command finishes with guest disk reads blocked. After releasing
+the reads it records the files needed by `ls` and puts them in one pack.
+The frame includes just those index entries. Other guest programs fetch
+the full index on demand. The generated `public/terminal-assets/` directory
+is not checked in.
+
+The parent downloads up to three versioned snapshot parts at a time without
+credentials. The sandbox transfers the assembled state to its dedicated
+worker, which has already started preparing the CPU. The worker clears
+only nonzero words in fresh RAM and restores the compressed v86 state.
+Ghostty stays on the frame's main thread. The first redraw uses a simple
+tmux window label. After five seconds, tmux renders the window list and
+clock with native formats and the theme's Powerline glyphs. This keeps
+the two-second refresh without launching recurring shell jobs. The original
+plugin settings remain in the guest's dotfiles.
+
+### Measuring the Linux shell
+
+Serve the built site with the local Worker so the sandbox headers apply.
+Install Python Playwright and Chromium, then run
+
+```sh
+python3 terminal/benchmark-shell.py http://127.0.0.1:8787 --runs 5
+```
+
+Each run uses a fresh Chromium context with 20 Mbps throughput and 65 ms
+latency by default. Times start at navigation. The first measurement waits
+for printable guest output. The second includes typing a zsh `printf`
+command at 12 ms per key and seeing the resulting marker in the guest
+output stream. The benchmark reports any packs fetched before that result.
+Use `--listing` to time the external `ls -1` command through the last file
+in the listing. Use `--width 390` for a phone-sized viewport or change `--mbps` and
+`--latency` to test other networks. Run without other CPU-heavy tasks.
 
 ### Measuring the explorer
 

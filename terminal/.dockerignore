@@ -10,6 +10,7 @@
 !status.tmux
 !test.md
 !v86-boot
-!v86-clock
+!v86-clock.c
+!linux.config
 !vimtutor
 !zlogin

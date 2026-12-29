@@ -53,9 +53,25 @@ export async function loadState(version: string, signal?: AbortSignal, partCount
     const part = (index: number) =>
         fetchBuffer(versionedAsset(files + `part-${String(index).padStart(3, "0")}`, version), options);
     const initial = part(0);
-    const restOf = (count: number) => {
+    const restOf = async (count: number) => {
         if (!Number.isSafeInteger(count) || count < 1 || count > 256) throw new Error("Invalid terminal part count");
-        return Promise.all(Array.from({ length: count - 1 }, (_, index) => part(index + 1)));
+        // A low priority alone still fills all six HTTP/1 connections. Reserve
+        // space for the sandbox and its modules even on a cold cache.
+        const rest = new Array<ArrayBuffer>(count - 1);
+        let next = 1;
+        const download = async () => {
+            while (next < count) {
+                const index = next++;
+                rest[index - 1] = await part(index);
+            }
+        };
+        try {
+            await Promise.all([download(), download(), initial.then(download)]);
+        } finally {
+            // Don't start more requests after a sibling has failed.
+            next = count;
+        }
+        return rest;
     };
     const remaining = partCount && Number.isSafeInteger(partCount) && partCount > 0 && partCount <= 256
         ? restOf(partCount)
@@ -93,6 +109,8 @@ export async function loadStartupState(frame: Window, version: string, partCount
     });
     return buffer ?? loadState(version, undefined, partCount, shell);
 }
+
+export type PackIndex = Record<string, [pack: string, offset: number, length: number]>;
 
 export function createPackLoader(url: string, version: string) {
     const startup = new Map<string, Promise<Uint8Array>>();

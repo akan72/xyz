@@ -49,6 +49,8 @@ sed -i 's/level=19/level=7/g' "$WORK/copy-to-sha256.py"
 python3 "$WORK/fs2json.py" --zstd --out "$WORK/assets/fs.json" "$WORK/rootfs.tar"
 python3 "$WORK/copy-to-sha256.py" --zstd "$WORK/rootfs.tar" "$WORK/assets/flat"
 cp ../node_modules/v86/build/v86.wasm ../node_modules/ghostty-web/ghostty-vt.wasm "$WORK/assets/"
+# Only the build boots from the kernel. Restores start from saved RAM.
+tar -xOf "$WORK/rootfs.tar" boot/vmlinuz > "$WORK/assets/vmlinuz"
 cp v86-bios/seabios.bin v86-bios/vgabios.bin "$WORK/assets/"
 
 NERD_FONTS=v3.4.0
@@ -67,12 +69,15 @@ wait "$shell_pid"
 shell_pid=
 node verify-shell.mjs "$WORK/assets"
 node build-packs.mjs "$WORK/assets"
-rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json"
+rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json" "$WORK/assets/vmlinuz" "$WORK/assets/shell-files.json"
 
 for mode in state shell; do
     dir="$WORK/assets/$mode"
     mkdir "$dir"
-    split -b 2M -d -a 3 "$dir.bin.zst" "$dir/part-"
+    # Fit the compact shell in one wave of three requests.
+    size=2M
+    if [[ "$mode" == shell ]]; then size=2304K; fi
+    split -b "$size" -d -a 3 "$dir.bin.zst" "$dir/part-"
     find "$dir" -name 'part-*' -type f | wc -l > "$dir/count.json"
     rm "$dir.bin.zst"
 done

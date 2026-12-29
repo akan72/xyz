@@ -1,5 +1,6 @@
-import { vmOptions } from "../../terminal/vm-options.ts";
-import { assetError, createPackLoader, fetchAsset, fetchBuffer, loadStartupState, shellEmbedSrc, terminalAssets, versionedAsset } from "./terminal-assets.ts";
+import VMWorker from "./vm.worker.ts?worker&inline";
+import type { Request } from "./vm.worker.ts";
+import { assetError, fetchAsset, fetchBuffer, loadStartupState, shellEmbedSrc, terminalAssets, versionedAsset } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
 import { hasWebAssembly, loadTerminalIcons, missingWebAssemblyMessage, startupFailureMessage, waitForGuestOutput } from "./terminal-startup.ts";
 
@@ -18,7 +19,9 @@ if (figure && !hasWebAssembly()) {
     }, () => {
         status.textContent = "Still waiting for the Linux guest. If the terminal stays blank, stop it and try again.";
     });
+    let worker: Worker | undefined;
     const failed = (error: unknown) => {
+        worker?.terminate();
         startup.cancel();
         console.error("The terminal couldn't start", error);
         status.textContent = startupFailureMessage(error);
@@ -30,19 +33,30 @@ if (figure && !hasWebAssembly()) {
         const files = terminalAssets;
         const version = figure!.dataset.assetVersion ?? "";
         const shell = location.hash === new URL(shellEmbedSrc, location.href).hash;
-        const partCount = shell ? undefined : Number(figure!.dataset.stateParts);
-        const loadPack = createPackLoader(files + "packs/", version);
-        const [{ V86 }, { ghostty, Terminal, FitAddon }, state, packIndex, wasm, bios, vgaBios] = await Promise.all([
-            import("v86"),
+        const partCount = Number(shell ? figure!.dataset.shellParts : figure!.dataset.stateParts);
+        const vm = worker = new VMWorker();
+        window.addEventListener("pagehide", () => vm.terminate(), { once: true });
+        vm.onerror = (event) => failed(new Error(event.message || "Emulator worker stopped"));
+        vm.onmessage = ({ data }) => failed(new Error(data.error));
+        vm.onmessageerror = () => failed(new Error("Invalid emulator response"));
+        const post = (message: Request, transfer: Transferable[] = []) => vm.postMessage(message, transfer);
+        // Handle download failures even while the renderer is still loading.
+        const stateDownload = loadStartupState(window, version, partCount, shell)
+            .catch(error => { failed(error); return null; });
+        const [{ ghostty, Terminal, FitAddon }] = await Promise.all([
             import("ghostty-web").then(async ({ Ghostty, Terminal, FitAddon }) => ({
                 ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
             })),
-            loadStartupState(window, version, partCount, shell),
-            fetchAsset(versionedAsset(files + "packs/index.json", version)).then((response): Promise<PackIndex> => response.json()),
-            WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version)))
-                .catch((error) => { throw assetError(files + "v86.wasm", error); }),
-            fetchBuffer(files + "seabios.bin"),
-            fetchBuffer(files + "vgabios.bin"),
+            Promise.all([
+                WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version)))
+                    .catch((error) => { throw assetError(files + "v86.wasm", error); }),
+                fetchBuffer(files + "seabios.bin"),
+                fetchBuffer(files + "vgabios.bin"),
+            ]).then(([wasm, bios, vgaBios]) => {
+                post({ type: "prepare", wasm, bios, vgaBios, version, shell,
+                    promptFiles: JSON.parse(figure!.dataset.promptFiles ?? "{}"),
+                    files: new URL(files, location.href).href }, [bios, vgaBios]);
+            }),
         ]);
         const colors = { background: "#282828", foreground: "#ebdbb2" };
 
@@ -91,76 +105,26 @@ if (figure && !hasWebAssembly()) {
         });
         fit.fit();
 
-        const emulator = new V86({
-            ...vmOptions(files),
-            wasm_fn: async (imports) => (await WebAssembly.instantiate(wasm, imports)).exports,
-            bios: { buffer: bios },
-            vga_bios: { buffer: vgaBios },
-            filesystem: { baseurl: files + "packs/" },
-            bzimage_initrd_from_filesystem: false,
-            initial_state: { buffer: state },
-        });
-
-        // v86's virtio console drops input, and resizes, that arrive while the
-        // VM has no buffer posted for them ("TODO: Buffer" in its source), so
-        // fast typing and pastes lost characters. Hold them here until the VM
-        // is ready for each. The bus and queues aren't in v86's types.
-        type Queue = { has_request(): boolean; is_configured(): boolean };
-        const internals = emulator as unknown as {
-            bus: { send(event: string, data: unknown): void };
-            v86?: { cpu: { devices: { virtio_console: { virtio: { queues: Queue[] } } } } };
-        };
-        const { bus } = internals;
-        const encoder = new TextEncoder();
-        let input = new Uint8Array(0);
-        let size: [number, number] | null = null;
-        let timer = 0;
-        const pump = () => {
-            timer = 0;
-            // Set up once the emulator has loaded, not when it's created
-            const queues = internals.v86?.cpu.devices.virtio_console.virtio.queues;
-            if (!queues) {
-                if (!timer) timer = window.setTimeout(pump, 10);
-                return;
-            }
-            if (size && queues[2].is_configured() && queues[2].has_request()) {
-                // v86 writes the two numbers in the order Linux reads as
-                // rows, then columns, so they go in swapped
-                bus.send("virtio-console0-resize", [size[1], size[0]]);
-                size = null;
-            }
-            // Each buffer the VM posts is at least a page, so 1 KB always fits
-            while (input.length && queues[0].has_request()) {
-                bus.send("virtio-console0-input-bytes", input.slice(0, 1024));
-                input = input.slice(1024);
-            }
-            if ((input.length || size) && !timer) timer = window.setTimeout(pump, 10);
-        };
-        const send = (text: string) => {
-            const bytes = encoder.encode(text);
-            const joined = new Uint8Array(input.length + bytes.length);
-            joined.set(input);
-            joined.set(bytes, input.length);
-            input = joined;
-            pump();
-        };
+        const send = (text: string) => post({ type: "key", text });
         // Keep escape sequences intact when the virtio receive buffer becomes available.
         const inputQueue = terminalResponseQueue(send, flush => window.setTimeout(flush, 10));
         // Ghostty answers DSR (including cursor position) through onData.
         const reply = terminalReplies(colors, inputQueue.reply);
         let writing = false;
-        emulator.add_listener("virtio-console0-output-bytes", (bytes: Uint8Array) => {
+        vm.onmessage = ({ data }) => {
+            if (data.error) return failed(new Error(data.error));
+            const bytes: Uint8Array = data.bytes;
             reply(bytes);
             writing = true;
             term.write(bytes);
             writing = false;
             startup.output(bytes);
-        });
+        };
         term.onData((text) => {
             if (writing) inputQueue.reply(text);
             else inputQueue.key(text);
         });
-        term.onResize(({ cols, rows }) => { size = [cols, rows]; pump(); });
+        term.onResize(({ cols, rows }) => post({ type: "resize", cols, rows }));
 
         // ghostty-web tracks mouse and focus-event modes in VT state but does not
         // emit their sequences; forward them when active so tmux mouse/focus work.
@@ -191,56 +155,20 @@ if (figure && !hasWebAssembly()) {
             if (term.hasFocusEvents()) inputQueue.key("\x1b[O");
         });
 
-        emulator.add_listener("emulator-loaded", () => {
-            const { fs9p } = emulator as unknown as { fs9p: { storage: FileStorage } };
-            loadPacks(fs9p.storage, loadPack, packIndex, failed);
-
-            // The saved tmux client has already set these modes. Its redraw
-            // doesn't resend them to the new browser terminal.
-            term.write("\x1b[?1049h\x1b[?2004h\x1b[?1004h\x1b[?1000h\x1b[?1002h\x1b[?1006h");
-
-            // Resize and redraw with the dotfiles' prefix (Ctrl+A), then r.
-            size = [term.cols, term.rows];
-            send("\x01r");
-            fit.observeResize();
-        });
-        void loadTerminalIcons(files + "SymbolsNerdFontMono-Regular.ttf").then((loaded) => {
+        // The saved tmux client has already set these modes and won't resend them.
+        term.write("\x1b[?1049h\x1b[?2004h\x1b[?1004h\x1b[?1000h\x1b[?1002h\x1b[?1006h");
+        const state = await stateDownload;
+        if (!state) return;
+        post({ type: "restore", state, cols: term.cols, rows: term.rows }, [state]);
+        fit.observeResize();
+        const icons = () => loadTerminalIcons(files + "SymbolsNerdFontMono-Regular.ttf").then((loaded) => {
             if (!loaded) return;
             term.options.fontFamily = '"Symbols Nerd Font Mono", ' + term.options.fontFamily;
             fit.fit();
         });
+        // The shell's first screen is plain text. Its icons are needed for
+        // the status bar later. The tutorial displays editor icons at once.
+        if (shell) window.setTimeout(icons, 2500);
+        else void icons();
     }
-}
-
-// v86's 9p storage looks up a complete file on a cache miss. The asset
-// chunks contain independently zstd-compressed files; inflate only the one it needs.
-type FileStorage = {
-    load_from_server(sha: string, size: number): Promise<Uint8Array>;
-    cache(sha: string, data: Uint8Array): Promise<void>;
-    uncache(sha: string): void;
-    zstd_decompress(size: number, compressed: Uint8Array): ArrayBuffer;
-};
-type PackIndex = Record<string, [pack: string, offset: number, length: number]>;
-
-type LoadPack = ReturnType<typeof createPackLoader>;
-
-// The restored panes and shell can respond while background jobs read
-// files. Start pack downloads on the first read so they don't compete
-// with the VM snapshot on a cold connection.
-function loadPacks(storage: FileStorage, load: LoadPack, index: PackIndex, failed: (error: unknown) => void) {
-    // Keep files the VM has read even after close; the chunk cache stays bounded.
-    storage.uncache = () => {};
-    storage.load_from_server = async (sha, size) => {
-        try {
-            const [pack, offset, length] = index[sha];
-            const bytes = (await load(pack)).subarray(offset, offset + length);
-            if (bytes.length !== length) throw new Error("Incomplete terminal file");
-            const data = new Uint8Array(storage.zstd_decompress(size, bytes));
-            await storage.cache(sha, data);
-            return data;
-        } catch (error) {
-            failed(error);
-            throw error;
-        }
-    };
 }

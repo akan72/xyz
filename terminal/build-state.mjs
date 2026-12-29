@@ -16,7 +16,8 @@ const seconds = () => ((Date.now() - started) / 1000).toFixed(1);
 const shell = process.argv[3] === "--shell";
 const outputFile = dir + (shell ? "shell.bin" : "state.bin");
 const snapshotDeadline = 2 * 60 * 1000;
-const options = vmOptions(dir);
+const options = vmOptions(dir, shell);
+options.bzimage = { url: dir + "vmlinuz" };
 if (shell) options.cmdline += " xyz_shell=1";
 const emulator = new V86(options);
 const terminal = buildConsole(emulator);
@@ -104,7 +105,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     writeFileSync(outputFile, state);
     // Match repeated pages across the resident editors without requiring
     // a decompression window the size of the whole VM state.
-    execFileSync("zstd", [shell ? "-14" : "-19", "--long=25", "-T1", "-f", "-q", "--rm", outputFile]);
+    execFileSync("zstd", ["-19", "--long=25", "-T1", "-f", "-q", "--rm", outputFile]);
     console.log(`Saved ${(state.length / 1e6).toFixed(0)} MB state to ${outputFile}.zst`);
     clearTimeout(deadline);
     emulator.destroy();

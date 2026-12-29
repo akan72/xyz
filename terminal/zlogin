@@ -1,11 +1,10 @@
 if [[ -o interactive && -z $TMUX && $(tty) == /dev/hvc0 ]]; then
     cd "$HOME/dotfiles" || return
-    # The Projects snapshot has the same user, checkout and tmux bindings.
+    # The shell snapshot has the same user, checkout and tmux bindings.
     # Start the editors on demand rather than freezing four Neovim processes.
     if [[ " $(</proc/cmdline) " == *" xyz_shell=1 "* ]]; then
-        tmux -f /dev/null new-session -s demo -c "$PWD" \; \
+        exec tmux -f /dev/null new-session -s demo -c "$PWD" \; \
             source-file "$HOME/.tmux.conf" \; source-file /usr/local/share/status.tmux
-        return
     fi
     # Create the demo before sourcing the default session hook, and replace
     # after-new-window's fixed-size splits so Ctrl+A c fits browser widths.
@@ -21,5 +20,5 @@ if [[ -o interactive && -z $TMUX && $(tty) == /dev/hvc0 ]]; then
         split-window -h -l 35% -c "$PWD" \; \
         send-keys "clear; NVIM_NOTTYFAST=1 nvim -c 'autocmd VimEnter * ++once exe \"NvimTreeClose\" | setlocal wrap linebreak nonumber norelativenumber signcolumn=no | GitGutterBufferDisable' -c 'lua require([[vim.lsp.client]]); require([[mason-core.terminator]])' test.md" Enter \; \
         split-window -v -c "$PWD" \; \
-        source-file /usr/local/share/demo.tmux
+        source-file /usr/local/share/demo.tmux \; source-file /usr/local/share/status.tmux
 fi
