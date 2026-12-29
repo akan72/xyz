@@ -76,6 +76,8 @@ test("Projects mounts the tutorial immediately with both alternatives available 
     assert.equal(app.button.textContent, "Start the terminal");
     app.click();
     assert.deepEqual(app.frames, [terminalEmbedSrc]);
+    assert.equal(app.focused(), 0);
+    app.message({ type: "terminal:state-request" });
     assert.equal(app.focused(), 1);
 });
 
@@ -92,12 +94,14 @@ test("Save-Data and reduced-data prevent autostart but leave the tutorial availa
     }
 });
 
-test("the dedicated terminal starts immediately and focuses the demo when ready", () => {
+test("the dedicated terminal focuses the loaded sandbox before Linux is ready", () => {
     const app = mount("terminal", false, false, true, "1", "", "yes");
     assert.deepEqual(app.frames, [terminalEmbedSrc]);
+    assert.equal(app.focused(), 0);
+    app.message({ type: "terminal:state-request" });
     assert.equal(app.focused(), 1);
     app.message("terminal:ready");
-    assert.deepEqual(app.sent, ["terminal:focus"]);
+    assert.equal(app.sent.at(-1), "terminal:focus");
 });
 
 test("without WebAssembly the button opens the unsupported message without downloading the snapshot", () => {
