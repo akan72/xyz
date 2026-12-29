@@ -20,7 +20,7 @@ FROM docker.io/i386/debian:sid@sha256:f13b640033e33cbd569a0440b1b4adf63f3f0ddb9c
 FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS kernel
 RUN --mount=type=bind,from=certs,source=/etc/ssl/certs/ca-certificates.crt,target=/run/build-ca.pem \
     rm /etc/apt/sources.list.d/debian.sources \
- && echo 'deb https://snapshot.debian.org/archive/debian/20261104T212339Z trixie main' > /etc/apt/sources.list \
+ && echo 'deb https://snapshot.debian.org/archive/debian/20261224T000000Z trixie main' > /etc/apt/sources.list \
  && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update --error-on=any \
  && apt-get -o Acquire::https::CaInfo=/run/build-ca.pem -o Acquire::Retries=5 install -y --no-install-recommends \
         build-essential bc bison flex libelf-dev libssl-dev xz-utils gcc-i686-linux-gnu libc6-dev-i386-cross
