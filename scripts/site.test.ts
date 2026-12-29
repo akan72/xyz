@@ -184,14 +184,21 @@ test("the terminal mounts from its page script on /terminal and /projects, and t
     assert.equal(page.querySelector(".terminal-figure")?.getAttribute("data-autostart"), "immediate");
     const projects = doc("projects.html").querySelector(".terminal-figure");
     assert.equal(projects?.querySelector("button")?.text, "Start the terminal");
-    assert.equal(projects?.getAttribute("data-autostart"), "nearby");
+    assert.equal(projects?.getAttribute("data-autostart"), "immediate");
+    assert.equal(projects?.getAttribute("data-embedded"), "yes");
+    assert.ok(projects?.querySelector('figcaption a[href="/terminal"]'));
+    for (const name of ["projects.html", "terminal.html"]) {
+        const first = doc(name).querySelector("head script[data-terminal-version]");
+        assert.ok(first);
+        assert.equal(first.getAttribute("data-terminal-version"), projects?.getAttribute("data-asset-version"));
+    }
     const shellCount = "terminal-assets/shell/count.json";
     const shellParts = existsSync(`dist/${shellCount}`) ? dist(shellCount).trim() : undefined;
     assert.equal(page.querySelector(".terminal-figure")?.getAttribute("data-shell-parts"), shellParts);
     assert.equal(projects?.getAttribute("data-shell-parts"), shellParts);
     assert.equal(Boolean(page.querySelector('a[href="/terminal?mode=shell"]')), Boolean(shellParts));
-    assert.equal(Boolean(projects?.querySelector('figcaption a[href="/terminal"]')), Boolean(shellParts));
-    for (const file of htmlFiles.filter(file => file !== "terminal.html")) {
+    assert.equal(Boolean(projects?.querySelector('figcaption a[href="/terminal?mode=shell"]')), Boolean(shellParts));
+    for (const file of htmlFiles.filter(file => file !== "terminal.html" && file !== "projects.html")) {
         assert.doesNotMatch(dist(file), /\/terminal-(?:embed|assets\/)/, file);
     }
     const embed = doc("terminal-embed.html");
@@ -208,6 +215,14 @@ test("the terminal mounts from its page script on /terminal and /projects, and t
     assert.equal(embed.querySelectorAll("script").length, 1);
     assert.equal(embed.querySelector('meta[name="robots"]')?.getAttribute("content"), "noindex");
     assert.equal(embed.querySelector('[role="status"]')?.text, "Loading the terminal…");
+    if (existsSync("dist/terminal-assets/tutorial-screen.json")) {
+        const preview = embed.querySelector('.restore[aria-hidden="true"]');
+        assert.match(preview?.querySelector(".wide")?.text ?? "", /Welcome to the Neovim Tutorial/);
+        assert.match(preview?.querySelector(".wide")?.text ?? "", /Try the dotfiles/);
+        assert.match(preview?.querySelector(".narrow")?.text ?? "", /Welcome to the Neovim Tutorial/);
+        assert.doesNotMatch(preview?.querySelector(".narrow")?.text ?? "", /Try the dotfiles/);
+        assert.equal(embed.querySelector("[data-started-ms]"), null);
+    }
     assert.ok(!existsSync("dist/terminal-embed.md"));
 });
 

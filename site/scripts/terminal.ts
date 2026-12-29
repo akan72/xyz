@@ -1,26 +1,41 @@
-import VMWorker from "./vm.worker.ts?worker&inline";
 import type { Request } from "./vm.worker.ts";
 import { assetError, fetchAsset, loadStartupState, shellEmbedSrc, terminalAssets, versionedAsset } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
 import { hasWebAssembly, loadTerminalIcons, missingWebAssemblyMessage, startupFailureMessage, waitForGuestOutput } from "./terminal-startup.ts";
 
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
+const preview = figure?.querySelector(".restore");
 if (figure && !hasWebAssembly()) {
+    preview?.remove();
     figure.querySelector<HTMLElement>(".status")!.textContent = missingWebAssemblyMessage;
 } else if (figure) {
     const status = figure.querySelector<HTMLElement>(".status")!;
     const screen = figure.querySelector<HTMLElement>(".screen")!;
     const started = performance.now();
     const startup = waitForGuestOutput(() => {
+        preview?.remove();
         const elapsed = performance.now() - started;
         status.textContent = `Running, started in ${(elapsed / 1000).toFixed(1)} s. It stops when you leave the page.`;
         figure.dataset.startedMs = String(Math.round(elapsed));
         window.parent.postMessage("terminal:ready", "*");
     }, () => {
-        status.textContent = "Still waiting for the Linux guest. If the terminal stays blank, stop it and try again.";
+        status.textContent = "Still waiting for the Linux guest. If this continues, stop it and try again.";
     });
+    // During the first paint the sandbox can have keyboard focus before
+    // Ghostty has loaded. Replay these keys through its normal encoder.
+    const earlyKeys: KeyboardEvent[] = [];
+    const queueKey = (event: KeyboardEvent) => {
+        if (event.isComposing || event.metaKey || event.key === "Tab" || event.ctrlKey && event.code === "KeyV") return;
+        event.preventDefault();
+        earlyKeys.push(new KeyboardEvent("keydown", event));
+    };
     let worker: Worker | undefined;
+    let stopped = false;
     const failed = (error: unknown) => {
+        stopped = true;
+        preview?.remove();
+        window.removeEventListener("keydown", queueKey);
+        earlyKeys.length = 0;
         worker?.terminate();
         startup.cancel();
         console.error("The terminal couldn't start", error);
@@ -33,26 +48,33 @@ if (figure && !hasWebAssembly()) {
         const files = terminalAssets;
         const version = figure!.dataset.assetVersion ?? "";
         const shell = location.hash === new URL(shellEmbedSrc, location.href).hash;
+        if (shell) preview?.remove();
         const partCount = Number(shell ? figure!.dataset.shellParts : figure!.dataset.stateParts);
+        if (!shell) {
+            window.addEventListener("keydown", queueKey);
+            status.textContent = "Restoring Linux… Keystrokes are queued.";
+        }
+        // Handle download failures even while the renderer is still loading.
+        const stateDownload = loadStartupState(window, version, partCount, shell)
+            .catch(error => { failed(error); return null; });
+        const [{ ghostty, Terminal, FitAddon }, { default: VMWorker }, wasm] = await Promise.all([
+            import("ghostty-web").then(async ({ Ghostty, Terminal, FitAddon }) => ({
+                ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
+            })),
+            import("./vm.worker.ts?worker&inline"),
+            WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version)))
+                .catch((error) => { throw assetError(files + "v86.wasm", error); }),
+        ]);
+        if (stopped) return;
         const vm = worker = new VMWorker();
         window.addEventListener("pagehide", () => vm.terminate(), { once: true });
         vm.onerror = (event) => failed(new Error(event.message || "Emulator worker stopped"));
         vm.onmessage = ({ data }) => failed(new Error(data.error));
         vm.onmessageerror = () => failed(new Error("Invalid emulator response"));
         const post = (message: Request, transfer: Transferable[] = []) => vm.postMessage(message, transfer);
-        // Handle download failures even while the renderer is still loading.
-        const stateDownload = loadStartupState(window, version, partCount, shell)
-            .catch(error => { failed(error); return null; });
-        const [{ ghostty, Terminal, FitAddon }] = await Promise.all([
-            import("ghostty-web").then(async ({ Ghostty, Terminal, FitAddon }) => ({
-                ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
-            })),
-            WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version)))
-                .catch((error) => { throw assetError(files + "v86.wasm", error); })
-                .then(wasm => post({ type: "prepare", wasm, version, shell,
-                    promptFiles: JSON.parse(figure!.dataset.promptFiles ?? "{}"),
-                    files: new URL(files, location.href).href })),
-        ]);
+        post({ type: "prepare", wasm, version, shell,
+            promptFiles: JSON.parse(figure!.dataset.promptFiles ?? "{}"),
+            files: new URL(files, location.href).href });
         const colors = { background: "#282828", foreground: "#ebdbb2" };
 
         screen.hidden = false;
@@ -153,6 +175,9 @@ if (figure && !hasWebAssembly()) {
         // Restoring a running program skips its terminal-mode negotiation.
         // Direct zsh uses bracketed paste, tmux also uses mouse reporting.
         term.write(shell ? "\x1b[?2004h" : "\x1b[?1049h\x1b[?2004h\x1b[?1004h\x1b[?1000h\x1b[?1002h\x1b[?1006h");
+        window.removeEventListener("keydown", queueKey);
+        for (const event of earlyKeys) screen.dispatchEvent(event);
+        earlyKeys.length = 0;
         const state = await stateDownload;
         if (!state) return;
         post({ type: "restore", state, cols: term.cols, rows: term.rows }, [state]);

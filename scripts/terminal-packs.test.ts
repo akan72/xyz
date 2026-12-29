@@ -262,3 +262,17 @@ test("a failed transfer stops the queue from starting more snapshot parts", asyn
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.equal(fetch.mock.callCount(), 3);
 });
+
+test("a multipart tutorial reuses the head request and recovers from an early failure", async (t) => {
+    const calls: string[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string) => {
+        calls.push(url);
+        return new Response(url.includes("part-000") ? "retry" : "tail");
+    });
+    const first = new TextEncoder().encode("head").buffer;
+    const load = (part: ArrayBuffer | null) => loadState("v1", undefined, 2, false, Promise.resolve(part));
+    assert.equal(new TextDecoder().decode(await load(first)), "headtail");
+    assert.deepEqual(calls, ["/terminal-assets/state/part-001?v=v1"]);
+    assert.equal(new TextDecoder().decode(await load(null)), "retrytail");
+    assert.equal(calls.filter(url => url.includes("part-000")).length, 1);
+});

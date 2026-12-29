@@ -18,18 +18,19 @@ mount -t tmpfs -o mode=755 tmpfs /run
 mount -t tmpfs -o mode=1777 tmpfs /tmp
 hostname xyz
 
-# One-shot build helper. Only the shell image requests a cache trim. No
-# visitor-supplied arguments or paths, and it exits before we take the snapshot.
-case " $(cat /proc/cmdline) " in
-  *" xyz_shell=1 "*)
-    # Avoid pulling entire libraries into the snapshot for a few pages.
+# Both images drop clean pages once their programs are running. Leave
+# read-ahead on during the tutorial boot to load the editors efficiently.
+no_readahead() {
     for file in /sys/class/bdi/*/read_ahead_kb; do
-      [ -w "$file" ] && echo 0 >"$file"
+        [ -w "$file" ] && echo 0 >"$file"
     done
-    (
-      until [ -f /tmp/trim-request ]; do sleep 1; done
-      sync
-      echo 3 >/proc/sys/vm/drop_caches && : >/run/trimmed
-    ) </dev/null >/dev/null 2>&1 &
-    ;;
+}
+case " $(cat /proc/cmdline) " in
+    *" xyz_shell=1 "*) no_readahead ;;
 esac
+(
+    until [ -f /tmp/trim-request ]; do sleep 1; done
+    no_readahead
+    sync
+    echo 3 >/proc/sys/vm/drop_caches && : >/run/trimmed
+) </dev/null >/dev/null 2>&1 &

@@ -16,11 +16,11 @@ function allowsAutostart() {
     return typeof WebAssembly !== "undefined" && !connection?.saveData && !window.matchMedia("(prefers-reduced-data: reduce)").matches;
 }
 
-type ShellDownload = { controller: AbortController; state: Promise<ArrayBuffer | null> };
+type Download = { controller: AbortController; first: Promise<ArrayBuffer | null>; shell: boolean };
 
-function takeShellDownload(version: string) {
-    const script = document.querySelector<HTMLScriptElement & { download?: ShellDownload }>("script[data-shell-version]");
-    if (script?.dataset.shellVersion !== version) return;
+function takeDownload(version: string, shell: boolean) {
+    const script = document.querySelector<HTMLScriptElement & { download?: Download }>("script[data-terminal-version]");
+    if (script?.dataset.terminalVersion !== version || script.download?.shell !== shell) return;
     const pending = script.download;
     delete script.download;
     return pending;
@@ -29,15 +29,14 @@ function takeShellDownload(version: string) {
 function mount(figure: HTMLElement): Terminal {
     const button = figure.querySelector("button")!;
     const version = figure.dataset.assetVersion ?? "";
-    const explore = figure.dataset.explorer === "yes" && (figure.dataset.autostart === "nearby" ||
-        new URLSearchParams(location.search).get("mode") === "explore");
-    const shell = Boolean(figure.dataset.shellParts) && (figure.dataset.autostart === "nearby" ||
-        new URLSearchParams(location.search).get("mode") === "shell");
+    const embedded = figure.dataset.embedded === "yes";
+    const mode = embedded ? null : new URLSearchParams(location.search).get("mode");
+    const explore = mode === "explore" && figure.dataset.explorer === "yes";
+    const shell = mode === "shell" && Boolean(figure.dataset.shellParts);
     const partCount = Number(shell ? figure.dataset.shellParts : figure.dataset.stateParts);
     let frame: HTMLIFrameElement | undefined;
     let download: AbortController | undefined;
     let state: Promise<ArrayBuffer | null> | undefined;
-    let observer: IntersectionObserver | undefined;
     let focusWhenReady = false;
     const terminal: Terminal = {
         figure,
@@ -45,8 +44,6 @@ function mount(figure: HTMLElement): Terminal {
         focusWhenReady: () => focusWhenReady,
         start(focus = false) {
             if (frame) return;
-            observer?.disconnect();
-            observer = undefined;
             focusWhenReady = focus;
             const current = frame = document.createElement("iframe");
             current.title = "Dotfiles terminal";
@@ -57,9 +54,9 @@ function mount(figure: HTMLElement): Terminal {
             // Fetch public state under the page's origin so it can use the browser
             // cache across new opaque-origin frames. The frame does not choose what to fetch.
             if (!explore && typeof WebAssembly !== "undefined") {
-                const early = shell && partCount === 1 ? takeShellDownload(version) : undefined;
+                const early = takeDownload(version, shell);
                 const controller = download = early?.controller ?? new AbortController();
-                state = early?.state ?? loadState(version, controller.signal, partCount, shell).catch(() => null);
+                state = loadState(version, controller.signal, partCount, shell, early?.first).catch(() => null);
             }
             if (focus) current.focus();
             button.textContent = "Stop the terminal";
@@ -76,8 +73,6 @@ function mount(figure: HTMLElement): Terminal {
             );
         },
         stop() {
-            observer?.disconnect();
-            observer = undefined;
             download?.abort();
             download = undefined;
             state = undefined;
@@ -90,16 +85,7 @@ function mount(figure: HTMLElement): Terminal {
         if (frame) terminal.stop();
         else terminal.start(true);
     });
-    if (allowsAutostart()) {
-        if (figure.dataset.autostart === "immediate") terminal.start(true);
-        else if (figure.dataset.autostart === "nearby" && typeof IntersectionObserver !== "undefined") {
-            observer = new IntersectionObserver((entries) => {
-                if (observer && figure.isConnected && !figure.closest("[data-outgoing-page]") && allowsAutostart() &&
-                    entries.some((entry) => entry.isIntersecting)) terminal.start();
-            }, { rootMargin: `${window.innerHeight}px 0px` });
-            observer.observe(figure);
-        }
-    }
+    if (figure.dataset.autostart === "immediate" && allowsAutostart()) terminal.start(!embedded);
     return terminal;
 }
 

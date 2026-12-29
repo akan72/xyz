@@ -35,6 +35,7 @@ case "$1:${3:-}" in
     touch "$WORK/replayed-shell"
     ;;
   build-packs.ts:record)
+    echo '{}' > "$2/tutorial-screen.json"
     mkdir -p "$2/packs"
     echo '{}' > "$2/packs/index.json"
     touch "$WORK/recorded"
@@ -66,6 +67,6 @@ test "$(cat "$OUT/shell/part-000")" = shell
 test "$(cat "$OUT/state/part-000")" = state
 test "$(cat "$OUT/shell/count.json")" -eq 1
 test "$(cat "$OUT/state/count.json")" -eq 1
-version="$(cd "$OUT" && sha256sum explore.json state/part-* state/count.json shell/part-* shell/count.json shell-disk.bin packs/index.json | sha256sum | cut -d ' ' -f 1)"
+version="$(cd "$OUT" && sha256sum explore.json tutorial-screen.json state/part-* state/count.json shell/part-* shell/count.json shell-disk.bin packs/index.json | sha256sum | cut -d ' ' -f 1)"
 test "$(cat "$OUT/version.txt")" = "$version"
 printf '%s\n' 'Snapshot builds overlapped, the quiet marker waited for every check, and both snapshots entered the version hash.'

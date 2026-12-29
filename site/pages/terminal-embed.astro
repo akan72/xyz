@@ -1,6 +1,12 @@
 ---
+import { existsSync, readFileSync } from "node:fs";
+import type { FirstScreen } from "../../terminal/first-screen.ts";
 import { promptFiles, terminalAssetVersion, terminalShellPartCount, terminalStatePartCount } from "../lib/terminal-asset-version.ts";
-import { versionedAsset, terminalAssets } from "../scripts/terminal-assets.ts";
+import { shellEmbedSrc, versionedAsset, terminalAssets } from "../scripts/terminal-assets.ts";
+
+const capture = "public/terminal-assets/tutorial-screen.json";
+const preview: { wide: FirstScreen; narrow: FirstScreen } | undefined =
+    existsSync(capture) ? JSON.parse(readFileSync(capture, "utf8")) : undefined;
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -13,9 +19,20 @@ import { versionedAsset, terminalAssets } from "../scripts/terminal-assets.ts";
         <title>Dotfiles terminal</title>
     </head>
     <body>
-        <div class="terminal-figure" data-asset-version={terminalAssetVersion} data-state-parts={terminalStatePartCount} data-shell-parts={terminalShellPartCount} data-prompt-files={JSON.stringify(promptFiles)}>
+        <div id={shellEmbedSrc.split("#")[1]} class="terminal-figure" data-asset-version={terminalAssetVersion} data-state-parts={terminalStatePartCount} data-shell-parts={terminalShellPartCount} data-prompt-files={JSON.stringify(promptFiles)}>
             <div class="status" role="status">Loading the terminal…</div>
-            <div class="screen" hidden></div>
+            <div class="viewport">
+                <div class="screen" hidden></div>
+                {preview && <div class="restore" aria-hidden="true">
+                    {Object.entries(preview).map(([size, lines]) => (
+                        <div class={size}>{lines.map(line => (
+                            <div class="line">{line.map(({ color, background, bold, text }) => (
+                                <span style={{ color, background, fontWeight: bold ? "bold" : undefined }}>{text}</span>
+                            ))}</div>
+                        ))}</div>
+                    ))}
+                </div>}
+            </div>
         </div>
         <script src="../scripts/terminal.ts"></script>
     </body>
@@ -25,5 +42,22 @@ import { versionedAsset, terminalAssets } from "../scripts/terminal-assets.ts";
     body { margin: 0; background: #282828; color: #ebdbb2; font: 13px ui-monospace, monospace; }
     .terminal-figure { box-sizing: border-box; height: 100dvh; display: flex; flex-direction: column; padding: 8px; }
     .status { padding-bottom: 6px; }
-    .screen { flex: 1; min-height: 0; overflow: hidden; }
+    .viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+    .screen { height: 100%; }
+    .restore {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: #282828;
+        font-size: min(13px, 1.38vw);
+        line-height: 1.08;
+        letter-spacing: 0.013em;
+        white-space: pre;
+    }
+    .line { height: 1.08em; }
+    .terminal-figure:target .restore, .narrow { display: none; }
+    @media (max-width: 665px) {
+        .wide { display: none; }
+        .narrow { display: block; font-size: min(13px, 3.8vw); }
+    }
 </style>
