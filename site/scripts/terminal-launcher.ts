@@ -16,6 +16,16 @@ function allowsAutostart() {
     return typeof WebAssembly !== "undefined" && !connection?.saveData && !window.matchMedia("(prefers-reduced-data: reduce)").matches;
 }
 
+type ShellDownload = { controller: AbortController; state: Promise<ArrayBuffer | null> };
+
+function takeShellDownload(version: string) {
+    const script = document.querySelector<HTMLScriptElement & { download?: ShellDownload }>("script[data-shell-version]");
+    if (script?.dataset.shellVersion !== version) return;
+    const pending = script.download;
+    delete script.download;
+    return pending;
+}
+
 function mount(figure: HTMLElement): Terminal {
     const button = figure.querySelector("button")!;
     const version = figure.dataset.assetVersion ?? "";
@@ -47,8 +57,9 @@ function mount(figure: HTMLElement): Terminal {
             // Fetch public state under the page's origin so it can use the browser
             // cache across new opaque-origin frames. The frame does not choose what to fetch.
             if (!explore && typeof WebAssembly !== "undefined") {
-                const controller = download = new AbortController();
-                state = loadState(version, controller.signal, partCount, shell).catch(() => null);
+                const early = shell && partCount === 1 ? takeShellDownload(version) : undefined;
+                const controller = download = early?.controller ?? new AbortController();
+                state = early?.state ?? loadState(version, controller.signal, partCount, shell).catch(() => null);
             }
             if (focus) current.focus();
             button.textContent = "Stop the terminal";

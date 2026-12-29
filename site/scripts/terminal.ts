@@ -1,6 +1,6 @@
 import VMWorker from "./vm.worker.ts?worker&inline";
 import type { Request } from "./vm.worker.ts";
-import { assetError, fetchAsset, fetchBuffer, loadStartupState, shellEmbedSrc, terminalAssets, versionedAsset } from "./terminal-assets.ts";
+import { assetError, fetchAsset, loadStartupState, shellEmbedSrc, terminalAssets, versionedAsset } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
 import { hasWebAssembly, loadTerminalIcons, missingWebAssemblyMessage, startupFailureMessage, waitForGuestOutput } from "./terminal-startup.ts";
 
@@ -47,16 +47,11 @@ if (figure && !hasWebAssembly()) {
             import("ghostty-web").then(async ({ Ghostty, Terminal, FitAddon }) => ({
                 ghostty: await Ghostty.load(files + "ghostty-vt.wasm"), Terminal, FitAddon,
             })),
-            Promise.all([
-                WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version)))
-                    .catch((error) => { throw assetError(files + "v86.wasm", error); }),
-                fetchBuffer(files + "seabios.bin"),
-                fetchBuffer(files + "vgabios.bin"),
-            ]).then(([wasm, bios, vgaBios]) => {
-                post({ type: "prepare", wasm, bios, vgaBios, version, shell,
+            WebAssembly.compileStreaming(fetchAsset(versionedAsset(files + "v86.wasm", version)))
+                .catch((error) => { throw assetError(files + "v86.wasm", error); })
+                .then(wasm => post({ type: "prepare", wasm, version, shell,
                     promptFiles: JSON.parse(figure!.dataset.promptFiles ?? "{}"),
-                    files: new URL(files, location.href).href }, [bios, vgaBios]);
-            }),
+                    files: new URL(files, location.href).href })),
         ]);
         const colors = { background: "#282828", foreground: "#ebdbb2" };
 
@@ -155,8 +150,9 @@ if (figure && !hasWebAssembly()) {
             if (term.hasFocusEvents()) inputQueue.key("\x1b[O");
         });
 
-        // The saved tmux client has already set these modes and won't resend them.
-        term.write("\x1b[?1049h\x1b[?2004h\x1b[?1004h\x1b[?1000h\x1b[?1002h\x1b[?1006h");
+        // Restoring a running program skips its terminal-mode negotiation.
+        // Direct zsh uses bracketed paste, tmux also uses mouse reporting.
+        term.write(shell ? "\x1b[?2004h" : "\x1b[?1049h\x1b[?2004h\x1b[?1004h\x1b[?1000h\x1b[?1002h\x1b[?1006h");
         const state = await stateDownload;
         if (!state) return;
         post({ type: "restore", state, cols: term.cols, rows: term.rows }, [state]);
@@ -166,8 +162,7 @@ if (figure && !hasWebAssembly()) {
             term.options.fontFamily = '"Symbols Nerd Font Mono", ' + term.options.fontFamily;
             fit.fit();
         });
-        // The shell's first screen is plain text. Its icons are needed for
-        // the status bar later. The tutorial displays editor icons at once.
+        // Only the tutorial displays editor icons at startup.
         if (shell) window.setTimeout(icons, 2500);
         else void icons();
     }

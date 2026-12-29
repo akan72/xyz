@@ -55,11 +55,14 @@ EOF
 # Keep the original demo's compression level; upstream level 19 is much slower.
 sed -i 's/level=19/level=7/g' "$WORK/copy-to-sha256.py"
 python3 "$WORK/fs2json.py" --zstd --out "$WORK/assets/fs.json" "$WORK/rootfs.tar"
-python3 "$WORK/copy-to-sha256.py" --zstd "$WORK/rootfs.tar" "$WORK/assets/flat"
+# Keep boot diagnostics visible in CI instead of logging every guest path.
+python3 "$WORK/copy-to-sha256.py" --zstd "$WORK/rootfs.tar" "$WORK/assets/flat" >"$WORK/copy.log" || {
+    tail -20 "$WORK/copy.log" >&2
+    exit 1
+}
 cp ../node_modules/v86/build/v86.wasm ../node_modules/ghostty-web/ghostty-vt.wasm "$WORK/assets/"
 # Only the build boots from the kernel. Restores start from saved RAM.
 tar -xOf "$WORK/rootfs.tar" boot/vmlinuz > "$WORK/assets/vmlinuz"
-cp v86-bios/seabios.bin v86-bios/vgabios.bin "$WORK/assets/"
 
 NERD_FONTS=v3.4.0
 NERD_FONTS_SHA256=8e617904b980fe3648a4b116808788fe50c99d2d495376cb7c0badbd8a564c47
@@ -103,13 +106,14 @@ fi
 python3 explore-files.py "$WORK/rootfs.tar" "$WORK/assets/explore.json"
 rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json" "$WORK/assets/vmlinuz" "$WORK/assets/shell-files.json"
 
-# Small parts so a dropped connection retries 2 MB, not the whole snapshot.
+# Retry the larger tutorial snapshot in small parts.
 for mode in state shell; do
     dir="$WORK/assets/$mode"
     mkdir "$dir"
-    # Fit the compact shell in one wave of three requests.
+    echo "$mode snapshot: $(stat -c %s "$dir.bin.zst") bytes"
+    # A one-part shell can transfer straight from the page to the VM.
     size=2M
-    if [[ "$mode" == shell ]]; then size=2304K; fi
+    if [[ "$mode" == shell ]]; then size=4M; fi
     split -b "$size" -d -a 3 "$dir.bin.zst" "$dir/part-"
     find "$dir" -name 'part-*' -type f | wc -l > "$dir/count.json"
     rm "$dir.bin.zst"

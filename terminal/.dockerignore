@@ -12,5 +12,6 @@
 !v86-boot
 !v86-clock.c
 !linux.config
+!trim-9p.patch
 !vimtutor
 !zlogin

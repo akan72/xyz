@@ -52,7 +52,8 @@ def sample(browser, args):
         assert urlsplit(frame.url).path == "/terminal-embed"
         assert frame.evaluate("self.origin") == "null"
         assert embed.get_attribute("sandbox") == "allow-scripts"
-        assert "/terminal-assets/shell/part-000" in paths
+        assert paths.count("/terminal-assets/shell/part-000") == 1
+        assert not any(path.endswith(("seabios.bin", "vgabios.bin")) for path in paths)
         assert not any("/terminal-assets/state/" in path for path in paths)
         page.keyboard.type("ls -1" if args.listing else "printf 'demo-%s\\n' 8493", delay=12)
         page.keyboard.press("Enter")

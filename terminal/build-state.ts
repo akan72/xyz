@@ -18,6 +18,10 @@ const shell = process.argv[3] === "--shell";
 const outputFile = dir + (shell ? "shell.bin" : "state.bin");
 const snapshotDeadline = 2 * 60 * 1000;
 const options = vmOptions(dir, shell);
+// Only a cold boot needs the PC firmware. Both the browser and CI
+// replays resume from RAM and talk to the guest over virtio.
+options.bios = { url: fileURLToPath(new URL("./v86-bios/seabios.bin", import.meta.url)) };
+options.vga_bios = { url: fileURLToPath(new URL("./v86-bios/vgabios.bin", import.meta.url)) };
 options.bzimage = { url: dir + "vmlinuz" };
 if (shell) options.cmdline = options.cmdline + " xyz_shell=1";
 const emulator = new V86(options) as unknown as Emulator;
@@ -65,7 +69,9 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
             phase = "trim";
             setDeadline(snapshotDeadline);
             output = "";
-            terminal.key(" touch /tmp/trim-request && until test -f /run/trimmed; do sleep 1; done; printf 'snapshot-%s\\n' ready\r");
+            // Wait using builtins. Launching sleep here would bring the
+            // dynamic linker and its cold pages straight back after trim.
+            terminal.key(" zmodload zsh/zselect && : >/tmp/trim-request && until [[ -f /run/trimmed ]]; do builtin zselect -t 15; done; printf 'snapshot-%s\\n' ready\r");
             return;
         }
         phase = "editors";
@@ -84,14 +90,24 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         terminal.key(" tmux source-file /usr/local/share/status.tmux && printf 'snapshot-%s\\n' ready\r");
         return;
     }
-    if (phase === "trim") {
+    if (phase === "trim" || phase === "warm") {
         // A redraw of the previous prompt can arrive while the command is
         // still being typed. A split marker cannot match the echoed input.
         const text = plain();
-        const marker = "snapshot-ready";
+        const marker = phase === "trim" ? "snapshot-ready" : "input-warm";
         const ready = text.lastIndexOf(marker);
         if (ready < 0 || !text.slice(ready + marker.length).includes("➜")) return;
+        if (shell && phase === "trim") {
+            // Fault in the pages needed to resize, redraw, edit and run
+            // a command. The replay will block disk reads to verify this.
+            phase = "warm";
+            output = "";
+            terminal.resize(120, 35);
+            terminal.key("\x0c [[ -n $ZSH_VERSION && -f /run/trimmed && $PWD = $HOME/dotfiles ]] && printf 'input-%s\\n' warm\r");
+            return;
+        }
         phase = "clear";
+        if (shell) terminal.resize(100, 32);
         output = "";
         // Clear the priming output and drop the leading-space command from zsh history.
         terminal.key("\x0c");

@@ -22,10 +22,14 @@ hostname xyz
 # visitor-supplied arguments or paths, and it exits before we take the snapshot.
 case " $(cat /proc/cmdline) " in
   *" xyz_shell=1 "*)
+    # Avoid pulling entire libraries into the snapshot for a few pages.
+    for file in /sys/class/bdi/*/read_ahead_kb; do
+      [ -w "$file" ] && echo 0 >"$file"
+    done
     (
       until [ -f /tmp/trim-request ]; do sleep 1; done
       sync
-      echo 3 >/proc/sys/vm/drop_caches && touch /run/trimmed
+      echo 3 >/proc/sys/vm/drop_caches && : >/run/trimmed
     ) </dev/null >/dev/null 2>&1 &
     ;;
 esac

@@ -1,9 +1,25 @@
 ---
-import { hasExplorer, terminalShellPartCount } from "../lib/terminal-asset-version.ts";
+import { hasExplorer, terminalAssetVersion, terminalShellPartCount } from "../lib/terminal-asset-version.ts";
 import Page from "../layouts/Page.astro";
 import TerminalEmbed from "../components/TerminalEmbed.astro";
 ---
 <Page title="Terminal | alexkan.xyz" description="My dotfiles, running on Linux inside your browser tab.">
+    <script slot="head-scripts" is:inline data-shell-version={terminalShellPartCount === 1 ? terminalAssetVersion : undefined}>
+        // Start the one-part shell as soon as the HTML arrives. Hand the
+        // actual fetch to the launcher so there is only one transfer to abort.
+        (() => {
+            const script = document.currentScript;
+            const version = script.dataset.shellVersion;
+            if (!version || new URLSearchParams(location.search).get("mode") !== "shell" ||
+                typeof WebAssembly === "undefined" || navigator.connection?.saveData ||
+                matchMedia("(prefers-reduced-data: reduce)").matches) return;
+            const controller = new AbortController();
+            const state = fetch("/terminal-assets/shell/part-000?v=" + version, {
+                credentials: "omit", priority: "low", signal: controller.signal,
+            }).then(response => response.ok ? response.arrayBuffer() : null).catch(() => null);
+            Object.assign(script, { download: { controller, state } });
+        })();
+    </script>
     <h1>Terminal</h1>
     <p>
         Try my <a href="https://github.com/akan72/dotfiles" target="_blank">dotfiles</a> in this tab.
