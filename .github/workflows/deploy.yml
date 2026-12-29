@@ -133,7 +133,7 @@ jobs:
           # Exercise the actual built VM on terminal PRs. Fail on a broken
           # interaction, but report elapsed time without a flaky CI cutoff.
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && ! git diff --quiet HEAD^1 HEAD -- \
-              terminal/ 'site/scripts/*terminal*' site/scripts/vm.worker.ts \
+              terminal/ scripts/check-terminal-demo.py 'site/scripts/*terminal*' site/scripts/vm.worker.ts \
               site/components/TerminalEmbed.astro 'site/pages/terminal*'; then
             venv="$RUNNER_TEMP/terminal-benchmark"
             python3 -m venv "$venv"
@@ -141,15 +141,20 @@ jobs:
             chrome=$(command -v google-chrome)
             "$chrome" --version
             wc -c dist/terminal-assets/state/part-*
+            # Check current Chrome as well as the pinned benchmark engine.
+            smoke=0
+            "$venv/bin/python" scripts/check-terminal-demo.py http://127.0.0.1:8787 "$chrome" || smoke=$?
+            "$venv/bin/python" -m playwright install chromium --only-shell
             for route in terminal projects; do
               for timing in queued live; do
                 flags=()
                 if [[ "$timing" == live ]]; then flags+=(--after-ready); fi
                 echo "Cold Linux /$route ($timing) at 20 Mbps, 65 ms"
                 "$venv/bin/python" terminal/benchmark-shell.py http://127.0.0.1:8787 \
-                  --chromium "$chrome" --runs 5 --demo "$route" "${flags[@]}"
+                  --runs 5 --demo "$route" "${flags[@]}"
               done
             done
+            exit "$smoke"
           fi
 
       # The deploy job ships this build, the one the checks above ran against,
