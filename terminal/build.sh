@@ -48,7 +48,7 @@ EOF
 sed -i 's/level=19/level=7/g' "$WORK/copy-to-sha256.py"
 python3 "$WORK/fs2json.py" --zstd --out "$WORK/assets/fs.json" "$WORK/rootfs.tar"
 # Keep boot diagnostics visible in CI instead of logging every guest path.
-python3 "$WORK/copy-to-sha256.py" --zstd "$WORK/rootfs.tar" "$WORK/assets/flat" >"$WORK/copy.log" || {
+python3 "$WORK/copy-to-sha256.py" --zstd "$WORK/rootfs.tar" "$WORK/assets/flat" >"$WORK/copy.log" 2>&1 || {
     tail -20 "$WORK/copy.log" >&2
     exit 1
 }
@@ -72,6 +72,7 @@ wait "$shell_pid"
 shell_pid=
 node verify-shell.mjs "$WORK/assets"
 node build-packs.mjs "$WORK/assets"
+rm -f "$WORK/assets/shell-inodes.json"
 rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json" "$WORK/assets/vmlinuz" "$WORK/assets/shell-files.json"
 
 for mode in state shell; do
@@ -87,7 +88,7 @@ for mode in state shell; do
 done
 (
     cd "$WORK/assets"
-    sha256sum explore.json state/part-* state/count.json shell/part-* shell/count.json packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
+    sha256sum explore.json state/part-* state/count.json shell/part-* shell/count.json shell-disk.bin packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
 )
 
 if [[ -n "$(find "$WORK/assets" -type f -size +25M -print -quit)" ]] ||

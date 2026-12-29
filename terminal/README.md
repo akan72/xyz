@@ -11,12 +11,14 @@ separate snapshot when the build provides it. It opens zsh directly on
 the virtio console in `~/dotfiles`. Type `tmux` to start a multiplexer.
 The shell gets 256 MiB of RAM and the three-pane tutorial gets 512 MiB.
 Both use a pinned 32-bit Linux kernel
-built for v86 with the console and 9p root driver built in. No initramfs
-or kernel modules are needed. Neovim and vimtutor are available on demand
-and their first launch can take longer. The build checks the compact snapshot
+built for v86 with the console and 9p root driver built in. Unix sockets
+work inside the VM. There is no IP stack, including TCP on localhost.
+The console uses virtio, so serial drivers and kernel logging are omitted.
+No initramfs or kernel modules are needed. Neovim and vimtutor load on
+demand, so their first launch can take longer. The build checks the compact snapshot
 offline before splitting it into shell parts. Both sets of parts must be
-deployed with the matching pack index and version file. A build with no
-shell manifest uses the original tutorial everywhere.
+deployed with the matching `shell-disk.bin`, pack index and version file.
+A build with no shell manifest uses the original tutorial everywhere.
 
 The Projects preview and /terminal?mode=explore use just-bash in a worker.
 They operate on a disposable in-memory copy of the allowlisted public files
@@ -68,10 +70,18 @@ A small patch to the pinned kernel lets the build's privileged `drop_caches`
 request also unmap regular files on 9p. Linux can reclaim clean pages
 while retaining private changes. The tutorial never requests this trim.
 The builder resizes the console and exercises line editing and execution
-again, leaving the command out of history. A replay checks
-that a real command finishes with guest disk reads blocked. After releasing
-the reads it records the files needed by `ls` and puts them in one pack.
-The frame includes just those index entries. Other guest programs fetch
+again, leaving the command out of history. The direct shell keeps its
+session history on tmpfs, skips mailbox polling and checks spelling on
+command names only. The tutorial keeps its usual shell settings.
+
+The shell snapshot omits v86's inode table. A replay holds back the entire
+9p filesystem until zsh completes a command. It then records the byte ranges
+read by `ls` and the dynamic loader. The build saves those ranges alongside
+the inode table in `shell-disk.bin`. The worker fetches it once, when Linux
+first needs 9p. The device queues requests until it can restore the original
+inode IDs, open file references and modified data. Only exact reads from
+immutable storage hit this cache. All other ranges still have the complete
+files in packs. The frame includes the prompt pack index entries and fetches
 the full index on demand. The generated `public/terminal-assets/` directory
 is not checked in.
 
@@ -101,7 +111,7 @@ Each run uses a fresh Chromium context with 20 Mbps throughput and 65 ms
 latency by default. Times start at navigation. The first measurement waits
 for printable guest output. The second includes typing a zsh `printf`
 command at 12 ms per key and seeing the resulting marker in the guest
-output stream. The benchmark reports any packs fetched before that result.
+output stream. The benchmark reports any shell disk and pack requests before that result.
 Use `--listing` to time the external `ls -1` command through the last file
 in the listing. Use `--width 390` for a phone-sized viewport or change `--mbps` and
 `--latency` to test other networks. Run without other CPU-heavy tasks.

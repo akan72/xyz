@@ -1,7 +1,8 @@
 import { type GuestMemory, prepareFreshMemory } from "./terminal-memory.ts";
 import { V86 } from "v86";
+import { deferInodes, restoreDisk, type DiskDevice, type ShellDisk } from "../../terminal/shell-fs.ts";
 import { vmOptions } from "../../terminal/vm-options.ts";
-import { type PackIndex, createPackLoader, fetchAsset, versionedAsset } from "./terminal-assets.ts";
+import { type PackIndex, createPackLoader, fetchAsset, fetchBuffer, versionedAsset } from "./terminal-assets.ts";
 
 export type Prepare = {
     type: "prepare";
@@ -52,7 +53,7 @@ async function prepare({ files, shell, version, wasm, promptFiles }: Prepare) {
         autostart: false,
     });
     await new Promise<void>(resolve => emulator.add_listener("emulator-loaded", () => resolve()));
-    const { fs9p } = emulator as unknown as { fs9p: { storage: FileStorage } };
+    const { fs9p } = emulator as unknown as { fs9p: ShellDisk & { storage: FileStorage } };
     loadPacks(fs9p.storage, files + "packs/", version, promptFiles);
     emulator.add_listener("virtio-console0-output-bytes", (bytes: Uint8Array) => self.postMessage({ bytes }));
 
@@ -63,8 +64,15 @@ async function prepare({ files, shell, version, wasm, promptFiles }: Prepare) {
     type Queue = { has_request(): boolean; is_configured(): boolean };
     const internals = emulator as unknown as {
         bus: { send(event: string, data: unknown): void };
-        v86: { cpu: GuestMemory & { devices: { virtio_console: { virtio: { queues: Queue[] } } } } };
+        v86: { cpu: GuestMemory & { devices: { virtio_9p: DiskDevice; virtio_console: { virtio: { queues: Queue[] } } } } };
     };
+    if (shell) {
+        const url = versionedAsset(files + "shell-disk.bin", version);
+        deferInodes(fs9p, internals.v86.cpu.devices.virtio_9p, async () => {
+            const bytes = await fetchBuffer(url, { credentials: "omit" });
+            return restoreDisk(fs9p, new Uint8Array(bytes));
+        }, failed);
+    }
     const restoreMemory = prepareFreshMemory(internals.v86.cpu);
     const { bus } = internals;
     const encoder = new TextEncoder();

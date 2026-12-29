@@ -5,6 +5,12 @@ if [[ -o interactive && -z $TMUX && $(tty) == /dev/hvc0 ]]; then
     if [[ " $(</proc/cmdline) " == *" xyz_shell=1 "* ]]; then
         # The sandbox never uses shell commands as window titles.
         DISABLE_AUTO_TITLE=true
+        # Keep interactive history on tmpfs. This offline VM has no mailbox.
+        HISTFILE=/tmp/visitor-history
+        unset MAIL MAILPATH
+        # Correct command names without probing the disk for every argument.
+        unsetopt correctall
+        setopt correct
         return
     fi
     # Create the demo before sourcing the default session hook, and replace
