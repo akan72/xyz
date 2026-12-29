@@ -11,8 +11,8 @@ separate snapshot when the build provides it. It opens zsh directly on
 the virtio console in `~/dotfiles`. Type `tmux` to start a multiplexer.
 The shell gets 256 MiB of RAM and the three-pane tutorial gets 512 MiB.
 Both use a pinned 32-bit Linux kernel
-built for v86 with the console and 9p root driver built in. Unix sockets
-work inside the VM. There is no IP stack, including TCP on localhost.
+built for v86 with the console and 9p root driver built in. The guest
+keeps the local socket support used by Neovim and its plugins.
 The console uses virtio, so serial drivers and kernel logging are omitted.
 No initramfs or kernel modules are needed. Neovim and vimtutor load on
 demand, so their first launch can take longer. The build checks the compact snapshot
