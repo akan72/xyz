@@ -1,27 +1,30 @@
 # Dotfiles terminal
 
-`/terminal` starts a disposable 32-bit Linux VM in the visitor's browser. The
-VM has neither an emulated NIC nor a network relay. The terminal renderer is
-inside an opaque-origin sandboxed iframe; the Worker also applies a Content
+`/projects` and `/terminal` immediately start the same tmux session in a
+disposable 32-bit Linux VM. Projects leaves keyboard focus on the page.
+The dedicated terminal takes focus. Save-Data and reduced-data preferences
+require the visitor to press Start on either page.
+
+The VM has neither an emulated NIC nor a network relay. The terminal renderer is
+inside an opaque-origin sandboxed iframe. The Worker also applies a Content
 Security Policy allowing downloads only from the public terminal asset path.
 Stopping the terminal or leaving the page discards the guest's writes.
 
-The /terminal?mode=shell link and builds without the explorer on /projects load a
-separate snapshot when the build provides it. It opens zsh directly on
+`/terminal?mode=shell` loads a separate snapshot when available. It opens zsh directly on
 the virtio console in `~/dotfiles`. Type `tmux` to start a multiplexer.
 The shell gets 256 MiB of RAM and the three-pane tutorial gets 512 MiB.
 Both use a pinned 32-bit Linux kernel
 built for v86 with the console and 9p root driver built in. The guest
 keeps the local socket support used by Neovim and its plugins.
 The console uses virtio, so serial drivers and kernel logging are omitted.
-No initramfs or kernel modules are needed. Neovim and vimtutor load on
-demand, so their first launch can take longer. The build checks the compact snapshot
+No initramfs or kernel modules are needed. In direct zsh, Neovim and
+vimtutor load on demand, so their first launch can take longer. The build checks the compact snapshot
 offline before splitting it into shell parts. Both sets of parts must be
 deployed with the matching `shell-disk.bin`, pack index and version file.
 A build with no shell manifest uses the original tutorial everywhere.
 
-The Projects preview and /terminal?mode=explore use just-bash in a worker.
-They operate on a disposable in-memory copy of the allowlisted public files
+`/terminal?mode=explore` uses just-bash in a worker.
+It operates on a disposable in-memory copy of the allowlisted public files
 from the scanned guest. The explorer has no Linux kernel or host process bridge.
 Pipes, basic editing, redirection, directory changes, grep and history work.
 Interactive programs, zsh startup scripts, tmux and Neovim require one of the
@@ -30,11 +33,11 @@ opaque-origin frame with connect-src 'none'. It fetches neither a snapshot
 nor a filesystem pack. Execution limits, a worker timeout and bounded output
 keep expensive commands separate from the parent page.
 
-On /terminal, all three tmux panes start in `~/dotfiles`. The wider left pane runs Neovim's
+In the demo, all three tmux panes start in `~/dotfiles`. The wider left pane runs Neovim's
 original interactive tutorial, offline and without the demo's editor
 configuration (as `vimtutor` does in a shell). On the right, the dotfiles'
 Neovim shows `test.md` without its file tree above the focused zsh pane. When
-the terminal is under 80 columns wide, as on a phone, the tutorial fills it;
+the terminal is under 80 columns wide, as on a phone, the tutorial fills it.
 Ctrl+A z shows the other panes. Running `nvim` opens the dotfiles' editor beside the
 checkout's file tree. The tree's icons use Symbols Nerd Font Mono, cut down to
 the glyphs the guest's files use and served with the MIT license included in
@@ -65,12 +68,13 @@ Use the local Worker rather than the Astro server to check the iframe's
 production security headers. CI caches the scanned files by terminal source
 and dependency lockfile and deploys them through Workers Static Assets.
 
-The shell boot sets read-ahead to zero and primes zsh with a bracketed paste.
+Both boots prime zsh with a bracketed paste. The shell disables read-ahead
+at boot. The tutorial waits until the editors are ready before doing so.
 A small patch to the pinned kernel lets the build's privileged `drop_caches`
 request also unmap regular files on 9p. Linux can reclaim clean pages
-while retaining private changes. The tutorial never requests this trim.
-The builder resizes the console and exercises line editing and execution
-again, leaving the command out of history. The direct shell keeps its
+while retaining private changes. Both boots trim the guest once, then
+exercise resize, line editing and execution, leaving the command out of
+history. The demo is saved at 116 columns by 36 rows to match the desktop embed. The direct shell keeps its
 session history on tmpfs, skips mailbox polling and checks spelling on
 command names only. The tutorial keeps its usual shell settings.
 
@@ -86,13 +90,19 @@ the full index on demand. The generated `public/terminal-assets/` directory
 is not checked in.
 
 The parent downloads up to three versioned snapshot parts at a time without
-credentials. For a single-part shell, the page starts the request in the
-head and hands it to the launcher. Save-Data and reduced-data preferences
-still require an explicit start. Only the build fetches the firmware.
+credentials. The page starts the first request in the head and hands it
+to the launcher. Only the build fetches the firmware.
 The sandbox transfers the assembled state to its dedicated
 worker, which has already started preparing the CPU. The worker clears
 only nonzero words in fresh RAM and restores the compressed v86 state.
-Ghostty stays on the frame's main thread. The tutorial initially shows a
+Ghostty stays on the frame's main thread.
+
+While Linux restores, the demo displays the saved session's opening screen.
+The pack recorder captures wide and narrow tmux redraws with Ghostty.
+Astro renders these as escaped text in the sandbox. Keyboard events queued
+during loading go through Ghostty to the guest. Only printable output
+from the live VM clears the loading view and signals readiness.
+The tutorial initially shows a
 simple tmux window label. After five seconds, tmux renders the window list and
 clock with native formats and the theme's Powerline glyphs. This keeps
 the two-second refresh without launching recurring shell jobs. The original
@@ -115,6 +125,11 @@ output stream. The benchmark reports any shell disk and pack requests before tha
 Use `--listing` to time the external `ls -1` command through the last file
 in the listing. Use `--width 390` for a phone-sized viewport or change `--mbps` and
 `--latency` to test other networks. Run without other CPU-heavy tasks.
+
+To test a desktop demo, use `--demo projects` or `--demo terminal`. These
+runs type during startup and record when typing began (`input`), when
+Linux produced output (`ready`) and when zsh printed the result (`command`).
+Projects receives focus from the test only after the demo starts on its own.
 
 ### Measuring the explorer
 

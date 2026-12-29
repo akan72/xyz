@@ -2,12 +2,13 @@
 // DEMO: records which files the VM reads when a visitor tries the shell,
 // Neovim and git, and packs each set into one download in
 // packs/. Run after build-state.mjs, from the same saved machine as a visitor.
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { V86 } from "v86";
 import { buildConsole } from "./build-console.mjs";
 import { packFiles } from "./pack-files.mjs";
+import { firstScreen } from "./first-screen.ts";
 import { vmOptions } from "./vm-options.ts";
 
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
@@ -21,6 +22,16 @@ const assertParked = (slots, label) => command(
 const PACKS = [
     {
         name: "startup", run: async () => {
+            // Capture the actual startup layouts before exercising any commands.
+            const capture = async (cols, rows) => {
+                terminal.resize(cols, rows);
+                press("\x01r");
+                await settle(/Welcome to the Neovim Tutorial/);
+                return firstScreen(dir, output, cols, rows);
+            };
+            const wide = await capture(116, 36);
+            const narrow = await capture(40, 30);
+            writeFileSync(dir + "tutorial-screen.json", JSON.stringify({ wide, narrow }));
             // Match the browser's first resize and tmux redraw, then exercise
             // shell input without pulling in the files for an external command.
             terminal.resize(160, 40);

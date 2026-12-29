@@ -1,24 +1,24 @@
 ---
-// The dotfiles terminal: a Start button that opens /terminal-embed, or
-// /terminal-explore in an opaque frame. site/scripts/terminal-launcher.ts
-// runs it (from the page head, so it also mounts after page-navigation.js
-// swaps pages). /terminal starts it on load; /projects starts it near the viewport.
+// Both pages start the three-pane demo on mount. Projects leaves focus
+// with the page until the visitor enters the terminal.
 import { hasExplorer, terminalShellPartCount, terminalAssetVersion, terminalStatePartCount } from "../lib/terminal-asset-version.ts";
 
-interface Props { autostart: "immediate" | "nearby" }
-const { autostart } = Astro.props;
+interface Props { embedded?: boolean }
+const { embedded } = Astro.props;
 ---
-<figure class="terminal-figure" data-explorer={hasExplorer ? "yes" : undefined} data-asset-version={terminalAssetVersion} data-state-parts={terminalStatePartCount} data-shell-parts={terminalShellPartCount} data-autostart={autostart}>
+<figure class="terminal-figure" data-explorer={hasExplorer ? "yes" : undefined} data-asset-version={terminalAssetVersion} data-state-parts={terminalStatePartCount} data-shell-parts={terminalShellPartCount} data-autostart="immediate" data-embedded={embedded ? "yes" : undefined}>
     <div class="bar">
         <button type="button" class="start">Start the terminal</button>
     </div>
     <figcaption>
-        {hasExplorer && autostart === "nearby" ? (
-            <span>Explore the files in a Bash simulator. <a href="/terminal?mode=shell">Linux shell</a> · <a href="/terminal">Neovim tutorial</a></span>
+        {embedded ? (
+            <span>
+                <a href="/terminal">Open the tmux and Vim tutorial</a>
+                {terminalShellPartCount && <> · <a href="/terminal?mode=shell">Linux shell</a></>}
+                {hasExplorer && <> · <a href="/terminal?mode=explore">File explorer</a></>}
+            </span>
         ) : (
             <>
-                {terminalShellPartCount && autostart === "nearby" &&
-                    <span>Quick shell · <a href="/terminal">Open the three-pane Neovim demo</a>. </span>}
                 {hasExplorer && <span>Explorer by <a href="https://github.com/vercel-labs/just-bash" target="_blank">just-bash</a>. </span>}
                 Linux in <a href="https://github.com/copy/v86" target="_blank">v86</a> with <a href="https://github.com/coder/ghostty-web" target="_blank">ghostty-web</a>.
             </>

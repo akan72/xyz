@@ -45,14 +45,15 @@ export function versionedAsset(url: string, version: string) {
     return version ? url + "?v=" + version : url;
 }
 
-export async function loadState(version: string, signal?: AbortSignal, partCount?: number, shell = false): Promise<ArrayBuffer> {
+export async function loadState(version: string, signal?: AbortSignal, partCount?: number, shell = false, firstPart?: Promise<ArrayBuffer | null>): Promise<ArrayBuffer> {
     const files = terminalAssets + (shell ? "shell/" : "state/");
     // Leave room for the frame, its scripts and WebAssembly to load while
     // the browser queues the much larger snapshot transfers.
     const options: RequestInit = { credentials: "omit", signal, priority: "low" };
     const part = (index: number) =>
         fetchBuffer(versionedAsset(files + `part-${String(index).padStart(3, "0")}`, version), options);
-    const initial = part(0);
+    // A failed head request gets the same retry handling as every other part.
+    const initial = firstPart ? firstPart.then(buffer => buffer ?? part(0)) : part(0);
     const restOf = async (count: number) => {
         if (!Number.isSafeInteger(count) || count < 1 || count > 256) throw new Error("Invalid terminal part count");
         // A low priority alone still fills all six HTTP/1 connections. Reserve

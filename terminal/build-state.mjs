@@ -41,6 +41,14 @@ const setDeadline = (ms) => {
 };
 setDeadline(10 * 60 * 1000);
 
+function trim() {
+    phase = "trim";
+    setDeadline(snapshotDeadline);
+    output = "";
+    // Stay in zsh so that waiting doesn't fault sleep and its libraries back in.
+    terminal.key(" zmodload zsh/zselect && : >/tmp/trim-request && until [[ -f /run/trimmed ]]; do builtin zselect -t 15; done; printf 'snapshot-%s\\n' ready\r");
+}
+
 emulator.add_listener("emulator-ready", () => {
     emulator.fs9p.storage.uncache = () => {};
     terminal.resize(100, 32);
@@ -65,15 +73,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         const text = plain();
         const ready = text.indexOf("shell-ready");
         if (ready === -1 || !text.slice(ready + "shell-ready".length).includes("➜")) return;
-        if (shell) {
-            phase = "trim";
-            setDeadline(snapshotDeadline);
-            output = "";
-            // Wait using builtins. Launching sleep here would bring the
-            // dynamic linker and its cold pages straight back after trim.
-            terminal.key(" zmodload zsh/zselect && : >/tmp/trim-request && until [[ -f /run/trimmed ]]; do builtin zselect -t 15; done; printf 'snapshot-%s\\n' ready\r");
-            return;
-        }
+        if (shell) return trim();
         phase = "editors";
         output = "";
         terminal.key(" (VIMTUTOR_PRELOAD=1 vimtutor </dev/null >/dev/null 2>&1 & nvim --terminal-preload </dev/null >/dev/null 2>&1 &) && until [[ -d /tmp/vimtutor-preload-1/ready && -d /tmp/terminal-nvim/1/ready ]]; do sleep 1; done; printf 'editors-%s\\n' ready\r");
@@ -84,11 +84,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         const ready = text.indexOf("editors-ready");
         if (ready === -1 || !text.slice(ready + "editors-ready".length).includes("➜")) return;
         console.log(`Preloaded editors after ${seconds()} s`);
-        phase = "trim";
-        setDeadline(snapshotDeadline);
-        output = "";
-        terminal.key(" tmux source-file /usr/local/share/status.tmux && printf 'snapshot-%s\\n' ready\r");
-        return;
+        return trim();
     }
     if (phase === "trim" || phase === "warm") {
         // A redraw of the previous prompt can arrive while the command is
@@ -97,17 +93,21 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         const marker = phase === "trim" ? "snapshot-ready" : "input-warm";
         const ready = text.lastIndexOf(marker);
         if (ready < 0 || !text.slice(ready + marker.length).includes("➜")) return;
-        if (shell && phase === "trim") {
-            // Fault in the pages needed to resize, redraw, edit and run
-            // a command. The replay will block disk reads to verify this.
+        if (phase === "trim") {
+            // Fault in the pages needed to resize, redraw, edit and execute.
+            // Run tmux again after trim to warm its client and reset the status bar.
             phase = "warm";
             output = "";
             terminal.resize(120, 35);
-            terminal.key("\x0c [[ -n $ZSH_VERSION && -f /run/trimmed && $PWD = $HOME/dotfiles ]] && printf 'input-%s\\n' warm\r");
+            const status = shell ? "" : "tmux source-file /usr/local/share/status.tmux && ";
+            terminal.key(`\x0c [[ -n $ZSH_VERSION && -f /run/trimmed && $PWD = $HOME/dotfiles ]] && ${status}printf 'input-%s\\n' warm\r`);
             return;
         }
         phase = "clear";
+        // The 960 × 550 desktop embed normally fits 116 columns by 36 rows.
+        // Restoring at that geometry avoids resizing two live Neovim panes.
         if (shell) terminal.resize(100, 32);
+        else terminal.resize(116, 36);
         output = "";
         // Clear the priming output and drop the leading-space command from zsh history.
         terminal.key("\x0c");
