@@ -223,6 +223,9 @@ if (figure && !hasWebAssembly()) {
         // Restoring a running program skips its terminal-mode negotiation.
         // Direct zsh uses bracketed paste, tmux also uses mouse reporting.
         term.write(shell ? "\x1b[?2004h" : "\x1b[?1049h\x1b[?2004h\x1b[?1004h\x1b[?1000h\x1b[?1002h\x1b[?1006h");
+        // Hand off focus from the sandbox document to Ghostty without
+        // waiting for the Linux redraw. Projects can still own page focus.
+        if (document.hasFocus()) term.focus();
         window.removeEventListener("keydown", queueKey);
         for (const event of earlyKeys) screen.dispatchEvent(event);
         earlyKeys.length = 0;
