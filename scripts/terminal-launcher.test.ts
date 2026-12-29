@@ -20,6 +20,8 @@ function mount(mode = "projects", saveData = false, reduced = false, wasm = true
     let focused = 0;
     const frame = {
         src: "",
+        style: { opacity: "" },
+        addEventListener: handlers.set.bind(handlers),
         focus() { focused++; },
         remove() { frames.pop(); },
         setAttribute() {},
@@ -52,6 +54,8 @@ function mount(mode = "projects", saveData = false, reduced = false, wasm = true
     });
     return {
         button, frames, fetches, shellFetches, sent, focused: () => focused,
+        opacity: () => frame.style.opacity,
+        loaded: () => handlers.get("load")?.(null),
         click: () => handlers.get("click")?.(null),
         message: (data: unknown) => handlers.get("message")?.({ origin: "null", source: frame.contentWindow, data }),
     };
@@ -105,6 +109,15 @@ test("without WebAssembly the button opens the unsupported message without downl
         assert.deepEqual(app.frames, [terminalEmbedSrc]);
         assert.deepEqual(app.fetches, []);
     }
+});
+
+test("only the direct shell conceals the shared frame until its mode is applied", () => {
+    const direct = mount("terminal", false, false, true, "1", "?mode=shell", "yes");
+    assert.equal(direct.opacity(), "0");
+    assert.equal(direct.focused(), 1);
+    direct.loaded();
+    assert.equal(direct.opacity(), "");
+    for (const path of ["projects", "terminal"]) assert.equal(mount(path).opacity(), "");
 });
 
 test("only the dedicated terminal honors explicit mode requests with matching assets", () => {

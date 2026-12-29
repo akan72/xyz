@@ -50,6 +50,13 @@ function mount(figure: HTMLElement): Terminal {
             current.setAttribute("sandbox", "allow-scripts");
             current.referrerPolicy = "no-referrer";
             current.src = explore ? "/terminal-explore" : shell ? shellEmbedSrc : terminalEmbedSrc;
+            if (shell) {
+                // The shared frame can paint before :target resolves the shell
+                // fragment. Keep the frame sized and focusable until its module
+                // has removed the saved tutorial, without waiting for Linux.
+                current.style.opacity = "0";
+                current.addEventListener("load", () => { current.style.opacity = ""; }, { once: true });
+            }
             figure.querySelector("figcaption")!.before(current);
             // Fetch public state under the page's origin so it can use the browser
             // cache across new opaque-origin frames. The frame does not choose what to fetch.
