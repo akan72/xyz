@@ -65,7 +65,10 @@ function mount(figure: HTMLElement): Terminal {
                 const controller = download = early?.controller ?? new AbortController();
                 state = loadState(version, controller.signal, partCount, shell, early?.first).catch(() => null);
             }
-            if (focus) current.focus();
+            // The tutorial takes focus on its state request. Focusing the
+            // initial about:blank document here can strand keyboard events
+            // in the parent after Chrome swaps in the opaque sandbox.
+            if (focus && (shell || explore || typeof WebAssembly === "undefined")) current.focus();
             button.textContent = "Stop the terminal";
         },
         // The frame asks as soon as it starts, so it waits for this download instead of starting its own.
@@ -121,8 +124,7 @@ window.addEventListener("message", (event) => {
         const canFocus = document.activeElement === frame || (terminal.focusWhenReady() &&
             (!document.activeElement || document.activeElement === document.body || document.activeElement === button));
         if (event.data?.type === "terminal:state-request") {
-            // Chrome can drop the provisional iframe's focus when it commits
-            // the sandbox navigation. Its early key listener is installed now.
+            // The sandbox has installed its early key listener.
             if (canFocus) frame.focus();
             void terminal.sendState(frame);
             return;
