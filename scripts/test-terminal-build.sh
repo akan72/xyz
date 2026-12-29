@@ -41,6 +41,10 @@ case "$1:${3:-}" in
     touch "$WORK/recorded"
     ;;
   build-packs.ts:slots)
+    if [[ ! -e "$WORK/first-attempt" ]]; then
+        touch "$WORK/first-attempt"
+        exit 75
+    fi
     touch "$WORK/slots-verified"
     ;;
   build-packs.ts:layout)

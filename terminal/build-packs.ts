@@ -23,7 +23,8 @@ const quietFile = process.argv[4];
 if (!["record", "layout", "slots"].includes(task)) throw new Error(`Unknown task ${task}`);
 const assertParked = (slots: string, label: string) => command(
     `(for slot in ${slots}; do test -d "$slot/ready" && read -r pid < "$slot"/session.*/pid && read -rA stat < /proc/$pid/stat && [[ $stat[3] = T ]] || exit 1; done) && printf '%s-%s\\n' ${label} preloaded`,
-    new RegExp(`${label}-preloaded`),
+    // The marker can be printed before the shell is ready for the editor command.
+    new RegExp(`${label}-preloaded.*➜`, "s"),
 );
 
 // The first redraw and then what a visitor is likely to try. A file goes
@@ -115,7 +116,10 @@ const settle = async (until?: RegExp) => {
         const quiet = Date.now() - Math.max(lastLoad, sent);
         if (quiet > wait && (!until || until.test(screen()))) return;
     }
-    throw new Error(`Timed out waiting for ${until}. Recent console output: ${JSON.stringify(screen().slice(-500))}`);
+    console.error(`Timed out waiting for ${until}. Recent console output: ${JSON.stringify(screen().slice(-500))}`);
+    // Distinguish a stalled console from failed assertions and timing checks.
+    // No packs have been published yet. The build can replay the same VM once.
+    process.exit(75);
 };
 // robbyrussell's prompt, back at the shell
 const PROMPT = /➜/;
@@ -163,6 +167,7 @@ emulator.add_listener("emulator-loaded", async () => {
         const packs: Pack[] = [];
         for (const pack of PACKS) {
             const start = order.length;
+            console.log(`Replaying ${pack.name}`);
             await pack.run();
             packs.push({ name: pack.name, files: order.slice(start) });
         }

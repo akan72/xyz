@@ -79,3 +79,38 @@ function printableGuestOutput() {
         return false;
     };
 }
+
+// The saved tmux session has zsh selected. At fewer than 80 columns its
+// resize hook zooms the tutorial. Wait for #F's Z flag in the initial
+// #I:#W#F status (status.tmux) before sending anything meant for Vim.
+export function waitForTutorFocus(send: (text: string) => void) {
+    const zoomed = "0:dotfiles*Z";
+    const decoder = new TextDecoder();
+    let tail = "";
+    let held: string | undefined = "";
+    return {
+        key(text: string) {
+            if (held === undefined) send(text);
+            else held += text;
+        },
+        output(bytes: Uint8Array) {
+            if (held === undefined) return true;
+            tail += decoder.decode(bytes, { stream: true });
+            if (!tail.includes(zoomed)) {
+                tail = tail.slice(-zoomed.length);
+                return false;
+            }
+            const keys = held;
+            held = undefined;
+            tail = "";
+            if (keys) send(keys);
+            return true;
+        },
+        discard() {
+            // A rotation or an unexpected status must never replay Vim keys into zsh.
+            const hadInput = Boolean(held);
+            held = undefined;
+            return hadInput;
+        },
+    };
+}

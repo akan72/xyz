@@ -81,9 +81,18 @@ wait "$shell_snapshot"
 jobs=("$scan")
 
 # Record the packs and check the restored demo at once, each in its own VM.
+replay_snapshot() {
+    local status
+    node build-packs.ts "$WORK/assets" "$1" "$WORK/quiet" || {
+        status=$?
+        if (( status != 75 )); then return "$status"; fi
+        echo "Guest stalled. Replaying $1 from the unchanged snapshot once." >&2
+        node build-packs.ts "$WORK/assets" "$1" "$WORK/quiet"
+    }
+}
 declare -A tasks
 for task in record layout slots; do
-    node build-packs.ts "$WORK/assets" "$task" "$WORK/quiet" > "$WORK/$task.log" 2>&1 &
+    replay_snapshot "$task" > "$WORK/$task.log" 2>&1 &
     tasks[$task]=$!
     jobs+=("$!")
 done
