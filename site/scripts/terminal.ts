@@ -101,7 +101,19 @@ if (figure && !hasWebAssembly()) {
                 brightBlue: "#83a598", brightMagenta: "#d3869b", brightCyan: "#8ec07c", brightWhite: "#ebdbb2",
             },
         });
-        const fit = new FitAddon();
+        // The generic addon reserves a scrollbar even on tmux's alternate
+        // screen. Keep the saved geometry when its actual cells fit. A
+        // one-column change otherwise wakes both editors for a full repaint.
+        class TutorialFit extends FitAddon {
+            override proposeDimensions() {
+                const proposed = super.proposeDimensions();
+                const cell = term.renderer?.getMetrics();
+                if (proposed && cell && cell.width * 116 <= screen.clientWidth &&
+                    cell.height * 36 <= screen.clientHeight) return { cols: 116, rows: 36 };
+                return proposed;
+            }
+        }
+        const fit = shell ? new FitAddon() : new TutorialFit();
         term.loadAddon(fit);
         term.open(screen);
         // Ghostty's container paste handler skips bracketed-paste mode.

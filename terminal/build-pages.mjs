@@ -91,15 +91,15 @@ async function replay(state, mode) {
     const line = "printf 'console-%s\\n' ready\r";
     if (mode === "keys") {
         for (const key of line) tty.key(key);
-    } else if (mode === "typing") {
-        tty.key(startupKeys(line.slice(0, 6)));
-    } else {
+    } else if (mode !== "typing") {
         tty.key(startupKeys(line));
     }
     await vm.run();
     if (mode === "typing") {
-        for (const key of line.slice(6)) {
-            await sleep(25);
+        // Cover input that begins after the first live redraw as well.
+        await sleep(180);
+        for (const key of line) {
+            await sleep(16);
             tty.key(key);
         }
     }

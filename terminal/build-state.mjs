@@ -29,6 +29,15 @@ const terminal = buildConsole(emulator);
 
 let output = "";
 let phase = "login";
+let lastOutput = Date.now();
+// During cold boot v86 can stall after opening just one pane. Only retry
+// a silent login. Keep the total deadline and every screen assertion.
+if (!shell) setInterval(() => {
+    if (phase === "login" && Date.now() - lastOutput > 180_000) {
+        console.error("Silent tutorial login after", seconds(), "s", JSON.stringify(output.slice(-300)));
+        process.exit(75);
+    }
+}, 10_000).unref();
 let deadline;
 const decoder = new TextDecoder();
 const plain = () => output.replace(/\x1b\[[0-9;?<>=]*[a-zA-Z]|\x1b[()][0-9A-Z]|\x1b[=>]/g, "");
@@ -54,6 +63,7 @@ emulator.add_listener("emulator-ready", () => {
     terminal.resize(100, 32);
 });
 emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
+    lastOutput = Date.now();
     output += decoder.decode(bytes, { stream: true });
     if (phase === "login") {
         // Wait for the tutorial, the guide and the shell's robbyrussell prompt.

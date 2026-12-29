@@ -62,7 +62,7 @@ sed -i '/-- Turn on adaptive size/d; s/adaptive_size = true/width = function() r
     dotfiles/nvim/lua/config/plugins/nvim-tree.lua
 # The guide has a live status line. Keep its event-driven refreshes, but
 # avoid waking Lua and scanning Git every second in a background pane.
-sed -i '/^    options = {$/a\        refresh = vim.env.XYZ_GUIDE == "1" and { statusline = 60000 } or nil,' \
+sed -i '/^    options = {$/a\        refresh = vim.env.NVIM_NOTTYFAST == "1" and { statusline = 60000 } or nil,' \
     dotfiles/nvim/lua/config/plugins/lualine.lua
 # Mason has no 32-bit server builds, and the offline guest has no C compiler for treesitter.
 sed -i '/  ensure_installed = {/,/^  },/c\  ensure_installed = {},' dotfiles/nvim/lua/config/plugins/lsp.lua

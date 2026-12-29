@@ -67,7 +67,12 @@ python3 subset-icons.py "$WORK/rootfs.tar" "$WORK/assets/SymbolsNerdFontMono-Reg
 # Independent boots share the same scanned, read-only filesystem input.
 node build-state.mjs "$WORK/assets" --shell &
 shell_pid=$!
-node build-state.mjs "$WORK/assets"
+node build-state.mjs "$WORK/assets" || {
+    status=$?
+    if (( status != 75 )); then exit "$status"; fi
+    echo "Silent login. Booting the scanned image again once." >&2
+    node build-state.mjs "$WORK/assets"
+}
 wait "$shell_pid"
 shell_pid=
 node verify-shell.mjs "$WORK/assets"

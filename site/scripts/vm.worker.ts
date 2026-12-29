@@ -1,4 +1,4 @@
-import { type GuestMemory, prepareFreshMemory } from "./terminal-memory.ts";
+import { type GuestMemory, trackAllocation } from "./terminal-memory.ts";
 import { snapshotMemory, type PageCPU } from "../../terminal/pages.ts";
 import { type ConsoleDevice, resumeConsole, startupKeys } from "../../terminal/tutorial.ts";
 import { V86 } from "v86";
@@ -52,9 +52,10 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
 // Only the sandbox draws the terminal. The VM thread never touches the DOM.
 async function prepare({ files, shell, version, wasm, promptFiles }: Prepare) {
     const memory = snapshotMemory(wasm);
+    const allocation = trackAllocation(memory.instantiate);
     const emulator = new V86({
         ...vmOptions(files, shell),
-        wasm_fn: memory.instantiate,
+        wasm_fn: allocation.wasm,
         filesystem: { baseurl: files + "packs/" },
         autostart: false,
     });
@@ -78,7 +79,7 @@ async function prepare({ files, shell, version, wasm, promptFiles }: Prepare) {
             return restoreDisk(fs9p, new Uint8Array(bytes), state);
         }, failed);
     }
-    const restoreMemory = prepareFreshMemory(internals.v86.cpu);
+    const restoreMemory = allocation.prepare(internals.v86.cpu);
     const { bus } = internals;
     const encoder = new TextEncoder();
     let input = new Uint8Array(0);
