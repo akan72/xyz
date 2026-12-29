@@ -63,7 +63,10 @@ async function checkpoint() {
 
 const hot = new Set();
 const warm = new Set();
-const marker = "console-ready";
+const desktop = new Set();
+const resize = new Set();
+const narrow = new Set();
+const listing = new Set();
 async function replay(state, mode) {
     const { vm, memory, cpu, tty } = await machine();
     const verify = mode === "verify";
@@ -85,32 +88,63 @@ async function replay(state, mode) {
         });
     }
     await vm.restore_state(state);
+    const wait = async text => {
+        for (let i = 0; i < 600; i++) {
+            if (text instanceof RegExp ? text.test(output) : output.includes(text)) return;
+            await sleep(50);
+        }
+        throw new Error("Missing " + text + " from " + mode + " replay: " + JSON.stringify(output.slice(-240)));
+    };
     let pages = hot;
     if (!verify) memory.trace(cpu, page => pages.add(page));
     resumeConsole(device, receive);
-    const line = "printf 'console-%s\\n' ready\r";
+    // Trace real first visits to Vim independently. Keep pages for the
+    // initial phone resize together, ahead of the subsequent editor input.
+    if (mode === "tutor" || mode === "phone") {
+        if (mode === "phone") {
+            pages = resize;
+            tty.resize(40, 30);
+            await vm.run();
+            await wait("0:dotfiles*Z");
+            pages = narrow;
+        } else {
+            pages = desktop;
+            tty.key("\x01h");
+            await vm.run();
+        }
+        tty.key(":echo 'pane-' . &filetype\r");
+        await wait("pane-tutor");
+        await sleep(150);
+        await vm.stop();
+        vm.destroy();
+        return;
+    }
+    const line = mode === "keys" ? "print $OSTYPE $TMUX_PANE\r" : "printf 'console-%s\\n' ready\r";
     if (mode === "keys") {
         for (const key of line) tty.key(key);
-    } else if (mode !== "typing") {
+    } else if (mode !== "typing" && mode !== "bursts") {
         tty.key(startupKeys(line));
     }
     await vm.run();
-    if (mode === "typing") {
-        // Cover input that begins after the first live redraw as well.
+    // Exercise both normal keypresses and short ZLE bursts after the first
+    // live redraw. The two paths use different terminal buffers.
+    if (mode === "bursts") {
+        await sleep(150);
+        tty.key(line[0]);
+        for (let i = 1; i < line.length; i += 4) {
+            await sleep(64);
+            tty.key(startupKeys(line.slice(i, i + 4)));
+        }
+    } else if (mode === "typing") {
         await sleep(180);
         for (const key of line) {
             await sleep(16);
             tty.key(key);
         }
     }
-    const wait = async text => {
-        for (let i = 0; i < 600; i++) {
-            if (output.includes(text)) return;
-            await sleep(50);
-        }
-        throw new Error("Missing " + text + " from " + mode + " replay: " + JSON.stringify(output.slice(-240)));
-    };
-    await wait(marker);
+    // Cover the next usable prompt too, even if zsh returns the result
+    // before it finishes updating its line editor.
+    await wait(mode === "keys" ? /linux[-\w]* %\d+.*➜/s : /console-ready.*➜/s);
     await wait("Welcome to the Neovim Tutorial");
     await wait("Try the dotfiles");
     if (verify) {
@@ -121,10 +155,16 @@ async function replay(state, mode) {
         console.log("Live Tutor replied through the restored filesystem and RAM packs");
         if (!misses.length || !usedDisk) throw new Error("Paging replay did not exercise deferred resources");
     } else {
-        await sleep(250);
+        await sleep(mode === "bursts" ? 450 : 100);
         pages = warm;
         // Include delayed clock and prompt work in the next, small pack.
         if (mode === "keys") await sleep(5500);
+        if (mode === "typing") {
+            pages = listing;
+            tty.key("ls -1 && printf 'listed-%s\\n' files\r");
+            await wait("listed-files");
+            await sleep(250);
+        }
     }
     await vm.stop();
     vm.destroy();
@@ -145,21 +185,25 @@ async function pack(state) {
     const ram = cpu.mem8;
     const map = new Uint8Array(ram.length / pageSize);
     const order = JSON.parse(read("../page-order.json"));
-    // Cluster first touches from the resize/editor/git replay. Group the
-    // remaining pages by address. Never assign the same page twice.
-    const cold = new Set([...order, ...map.keys()]);
-    let group = 2;
-    let count = 0;
-    for (const page of cold) {
-        if (page < 256 || hot.has(page) || cpu.is_memory_zeroed(page * pageSize, pageSize)) continue;
-        if (warm.has(page)) map[page] = 1;
-        else {
-            if (count === 512) { group++; count = 0; }
-            if (group > 255) throw new Error("Too many RAM packs");
+    // Pack in first-touch order, with physical-address order within a
+    // pack. Bound the cost of a stray fault in a large editor working set.
+    // Pages allocated by multiple traces belong only to the first one.
+    let group = 0;
+    function assign(pages, limit) {
+        let count = 0;
+        for (const page of pages) {
+            if (page < 256 || map[page] || hot.has(page) || cpu.is_memory_zeroed(page * pageSize, pageSize)) continue;
+            if (count % limit === 0) {
+                group++;
+                if (group > 255) throw new Error("Too many RAM packs");
+            }
             map[page] = group;
             count++;
         }
     }
+    for (const pages of [warm, desktop, resize, narrow, listing]) assign(pages, 256);
+    assign(order, 512);
+    assign(map.keys(), 512);
     mkdirSync(dir + "pages");
     for (let id = 1; id <= group; id++) {
         const pages = [];
@@ -183,6 +227,9 @@ const original = await checkpoint();
 await replay(original, "keys");
 await replay(original, "batch");
 await replay(original, "typing");
+await replay(original, "bursts");
+await replay(original, "tutor");
+await replay(original, "phone");
 await pack(original);
 await replay(read("state.bin.zst").buffer, "verify");
 clearTimeout(timer);

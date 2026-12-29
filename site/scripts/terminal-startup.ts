@@ -82,7 +82,7 @@ function printableGuestOutput() {
 
 // The saved tmux session has zsh selected. At fewer than 80 columns its
 // resize hook zooms the tutorial. Wait for #F's Z flag in the initial
-// #I:#W#F status (status.tmux) before sending anything meant for Vim.
+// #I:#W#F status or the matching tmux title before sending keys to Vim.
 export function waitForTutorFocus(send: (text: string) => void) {
     const zoomed = "0:dotfiles*Z";
     const decoder = new TextDecoder();

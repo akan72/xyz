@@ -78,7 +78,13 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         // Prime zsh's lazy bracketed-paste widget as well as command execution.
         // Keep the focused tmux shell's writes on tmpfs and use ZLE's
         // built-in bracketed paste for input queued during resume.
-        if (!shell) terminal.key(" HISTFILE=/tmp/visitor-history; unset MAIL MAILPATH; DISABLE_AUTO_TITLE=true; unsetopt correctall; setopt correct; zle -A .bracketed-paste bracketed-paste\r");
+        if (!shell) {
+            terminal.key(" HISTFILE=/tmp/visitor-history; unset MAIL MAILPATH; DISABLE_AUTO_TITLE=true; unsetopt correctall; setopt correct; zle -A .bracketed-paste bracketed-paste\r");
+            // No host terminal consumes OSC 7. Avoid two URL-encoding
+            // subshells on every prompt. Restore the space after the path
+            // that was part of the omitted Git segment of this theme.
+            terminal.key(" add-zsh-hook -d precmd omz_termsupport_cwd; PROMPT+=' '\r");
+        }
         terminal.key("\x1b[200~ [[ -o histignorespace ]] && printf 'shell-%s\\n' ready\x1b[201~\r");
         return;
     }

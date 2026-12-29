@@ -158,13 +158,13 @@ if (figure && !hasWebAssembly()) {
             if (data.pending) return;
             if (zoom && !zoom.output(bytes)) {
                 // Keep protocol replies flowing while tmux switches panes.
-                // If the status is missing, show the live terminal and drop
-                // ambiguous input instead of keeping the session locked.
+                // Allow for memory faults during the resize. If neither
+                // status nor title confirms focus, discard ambiguous input.
                 zoomTimeout ??= window.setTimeout(() => {
                     skippedKeys = zoom?.discard() ?? false;
                     zoom = undefined;
                     startup.output(bytes);
-                }, 5000);
+                }, 15000);
                 return;
             }
             if (zoom) {

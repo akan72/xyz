@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { initialPrompt } from "../site/scripts/terminal-input.ts";
 import { trackAllocation } from "../site/scripts/terminal-memory.ts";
 import { pageSize, snapshotMemory } from "../terminal/pages.ts";
 import { restoreDisk, type ShellDisk } from "../terminal/shell-fs.ts";
@@ -122,4 +123,45 @@ test("a truncated memory pack fails before DMA reads or writes can observe missi
     pager.restore(cpu, state.buffer, (_, bytes) => bytes.slice().buffer, () => new Uint8Array(3));
     assert.throws(() => cpu.read_blob(pageSize - 1, 3), /Incomplete/);
     assert.throws(() => cpu.write_blob(new Uint8Array([1]), pageSize), /Incomplete/);
+});
+
+test("initial prompt streams individual keys, coalesces rapid bursts and flushes before Enter", t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const sent: string[] = [];
+    const prompt = initialPrompt(text => sent.push(text), "");
+    prompt.key("a", 0);
+    prompt.key("b", 100);
+    assert.deepEqual(sent, ["a", "b"]);
+    prompt.key("c", 110);
+    t.mock.timers.tick(15);
+    prompt.key("d", 125);
+    t.mock.timers.tick(49);
+    assert.deepEqual(sent, ["a", "b", startupKeys("cd")]);
+    prompt.key("e", 200);
+    prompt.key("f", 210);
+    prompt.key("g", 220);
+    prompt.key("\r", 230);
+    prompt.key("j", 240);
+    prompt.key("k", 250);
+    t.mock.timers.tick(100);
+    assert.deepEqual(sent.slice(3), ["e", startupKeys("fg"), "\r", "j", "k"]);
+});
+
+test("pane switches, pastes, editing and resizes permanently end prompt batching", () => {
+    for (const control of ["\x01h", "\x7f", "\x1b[200~text\x1b[201~", "\t", ""]) {
+        const sent: string[] = [];
+        const prompt = initialPrompt(text => sent.push(text), "abc");
+        prompt.key("d", 100);
+        prompt.key("e", 110);
+        if (control) prompt.key(control, 120);
+        else prompt.stop();
+        prompt.key("j", 130);
+        prompt.key("k", 140);
+        assert.deepEqual(sent, [startupKeys("abc"), "d", "e", control, "j", "k"].filter(Boolean));
+    }
+    const sent: string[] = [];
+    const submitted = initialPrompt(text => sent.push(text), "run\r");
+    submitted.key("x", 1);
+    submitted.key("y", 2);
+    assert.deepEqual(sent, [startupKeys("run\r"), "x", "y"]);
 });

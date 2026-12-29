@@ -75,8 +75,11 @@ A small patch to the pinned kernel lets the build's privileged `drop_caches`
 request also unmap regular files on 9p. Linux can reclaim clean pages
 while retaining private changes. Both boots trim the guest once, then
 exercise resize, line editing and execution, leaving the command out of
-history. The demo is saved at 116 columns by 36 rows to match the desktop embed. Both focused shells use tmpfs for history, skip mailbox polling and check
-spelling on command names only. The guide's status line updates on editor
+history. The demo is saved at 116 columns by 36 rows to match the desktop
+embed. Both focused shells use tmpfs for history, skip mailbox polling and check
+spelling on command names only. The demo skips the OSC 7 working-directory
+notification that would fork two subshells before each prompt. The browser
+does not consume this notification. The guide's status line updates on editor
 events with a once-a-minute fallback. This keeps the idle pane from polling
 Git while the guest is handling its first keystrokes.
 
@@ -84,15 +87,17 @@ Git while the guest is handling its first keystrokes.
 
 The builder compiles the pinned v86 CPU with a small page fault hook.
 After checking the full image it pauses a real tmux refresh with its first
-transmit descriptor outstanding. Three disposable restores trace physical
-pages used by the kernel, console, tmux and zsh with different input timing.
+transmit descriptor outstanding. Four disposable restores trace physical
+pages used by the kernel, console, tmux and zsh through the next prompt with
+different input timing. Two more trace a switch to Vim and a phone resize.
 The original checkpoint contains none of the profiling keystrokes.
 
 The first download contains a little-endian length, a zstd-compressed byte
 per 4 KiB page, and a compressed v86 state. Zero denotes resident or empty
 RAM. Each other value selects a compressed pack in physical address order.
-The build groups cold pages using the sequence observed by the editor and
-resize replay. The CPU checks pages before caching a translation, including
+The build groups pages used by the clock, editor, phone resize and directory
+listing, then groups the rest in the order the full replay touched them.
+The CPU checks pages before caching a translation, including
 JIT mappings. Physical page-table accesses and virtio DMA are covered too.
 On a miss only the dedicated worker blocks, synchronously, until the saved
 bytes are restored. Stopping the iframe terminates the worker. The first
@@ -123,12 +128,17 @@ While Linux restores, the demo displays the saved session's opening screen.
 The pack recorder captures wide and narrow tmux redraws with Ghostty.
 Astro renders these as escaped text in the sandbox. Keyboard events queued
 during loading go through Ghostty to the guest. A plain text burst goes to
-zsh as a bracketed paste, with Enter delivered separately. The worker
+zsh as a bracketed paste, with Enter delivered separately. At the first
+desktop prompt the worker sends individual keys immediately. Subsequent
+printable keys arriving less than 32 ms apart are grouped for at most
+64 ms. Enter, editing, a pane change or a resize ends grouping. The worker
 acknowledges the pending transmit buffer. Only subsequent printable output
 from the live VM clears the loading view and signals readiness.
 The tutorial initially shows a
 simple tmux window label. After five seconds, tmux renders the window list and
-clock with native formats and the theme's Powerline glyphs. This keeps
+clock with native formats and the theme's Powerline glyphs. The tmux title
+also carries the zoom flag so phone input waits for Tutor focus even if
+the status line changes before the resize finishes. This keeps
 the two-second refresh without launching recurring shell jobs. The original
 plugin settings remain in the guest's dotfiles.
 
@@ -152,7 +162,9 @@ in the listing. Use `--width 390` for a phone-sized viewport or change `--mbps` 
 
 To test a desktop demo, use `--demo projects` or `--demo terminal`. These
 runs type during startup and record when typing began (`input`), when
-Linux produced output (`ready`) and when zsh printed the result (`command`).
+Linux produced output (`ready`), when zsh printed the result (`command`)
+and when the next prompt arrived (`prompt`). Add `--after-ready` to either
+demo to wait for live Linux output before typing. Time still starts at navigation.
 Projects receives focus from the test only after the demo starts on its own.
 
 ### Measuring the explorer

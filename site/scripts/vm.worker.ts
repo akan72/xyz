@@ -1,6 +1,7 @@
 import { type GuestMemory, trackAllocation } from "./terminal-memory.ts";
 import { snapshotMemory, type PageCPU } from "../../terminal/pages.ts";
-import { type ConsoleDevice, resumeConsole, startupKeys } from "../../terminal/tutorial.ts";
+import { initialPrompt } from "./terminal-input.ts";
+import { type ConsoleDevice, resumeConsole } from "../../terminal/tutorial.ts";
 import { V86 } from "v86";
 import { deferInodes, restoreDisk, type DiskDevice, type ShellDisk } from "../../terminal/shell-fs.ts";
 import { vmOptions } from "../../terminal/vm-options.ts";
@@ -109,7 +110,9 @@ async function prepare({ files, shell, version, wasm, promptFiles }: Prepare) {
         input = joined;
         pump();
     };
+    let prompt: ReturnType<typeof initialPrompt> | undefined;
     function resize(cols: number, rows: number) {
+        prompt?.stop();
         size = [cols, rows];
         pump();
     }
@@ -136,11 +139,12 @@ async function prepare({ files, shell, version, wasm, promptFiles }: Prepare) {
         } else {
             resumeConsole(internals.v86.cpu.devices.virtio_console, bytes => self.postMessage({ bytes, pending: true }));
             if (cols !== 116 || rows !== 36) resize(cols, rows);
-            if (keys) send(cols >= 80 ? startupKeys(keys) : keys);
+            if (cols >= 80) prompt = initialPrompt(send, keys);
+            else if (keys) send(keys);
         }
         await emulator.run();
     }
-    return { restore, resize, send };
+    return { restore, resize, send: (text: string) => (prompt ? prompt.key(text) : send(text)) };
 }
 
 // v86's 9p storage looks up a complete file on a cache miss. The asset

@@ -6,6 +6,11 @@ set -g status-right '#[fg=colour136,bg=colour235] %a  %Y-%m-%d  %H:%M '
 set -g window-status-format '#[fg=colour255,bg=colour235] #I#F  #W '
 set -g window-status-current-format '#[fg=colour235,bg=colour255] #I#F  #W #[fg=colour255,bg=colour235]'
 
+# Send the zoom flag in the terminal title too. This remains observable
+# even if the clock has already replaced the initial status on a slow phone.
+set -g set-titles-string '#I:#W#F'
+set -g set-titles on
+
 # Keep the geometry stable and show plain text until the icon font loads.
 set -g 'status-format[0]' '#[align=centre]#I:#W#F'
 bind r {

@@ -155,6 +155,18 @@ test("early phone input reaches Vim once, after tmux zooms the tutorial", () => 
     assert.deepEqual(sent, ["2j", "k"]);
 });
 
+test("a narrow phone can confirm focus from the tmux title after the status changes", () => {
+    const sent: string[] = [];
+    const zoom = waitForTutorFocus(text => sent.push(text));
+    const bytes = (text: string) => new TextEncoder().encode(text);
+    zoom.key("j");
+    assert.equal(zoom.output(bytes("\x1b]0;0:dotfiles*\x07")), false);
+    assert.equal(zoom.output(bytes("\x1b]0;0:dotfiles*")), false);
+    assert.deepEqual(sent, []);
+    assert.equal(zoom.output(bytes("Z\x07")), true);
+    assert.deepEqual(sent, ["j"]);
+});
+
 test("a layout change discards queued editor input before returning to zsh", () => {
     const sent: string[] = [];
     const zoom = waitForTutorFocus(text => sent.push(text));
