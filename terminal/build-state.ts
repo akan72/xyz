@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { V86 } from "v86";
 import { buildConsole } from "./build-console.ts";
 import type { Emulator } from "./v86-internals.ts";
+import { detachInodes } from "./shell-fs.ts";
 import { vmOptions } from "./vm-options.ts";
 
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
@@ -118,6 +119,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     // Let the boot's background work finish before saving
     await new Promise((resolve) => setTimeout(resolve, 5000));
     await emulator.stop();
+    if (shell) writeFileSync(dir + "shell-inodes.json", detachInodes(emulator.fs9p));
     const state = new Uint8Array(await emulator.save_state());
     writeFileSync(outputFile, state);
     // Keep the shell compression single-threaded alongside the tutorial build.

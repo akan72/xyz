@@ -21,6 +21,7 @@ case "$1:${3:-}" in
     touch "$WORK/shell-started"
     until [[ -f "$WORK/demo-started" ]]; do sleep 0.02; done
     echo shell > "$2/shell.bin.zst"
+    echo table > "$2/shell-inodes.json"
     ;;
   build-state.ts:)
     touch "$WORK/demo-started"
@@ -29,6 +30,8 @@ case "$1:${3:-}" in
     ;;
   verify-shell.ts:)
     test -s "$2/shell.bin.zst"
+    test -s "$2/shell-inodes.json"
+    echo metadata > "$2/shell-disk.bin"
     touch "$WORK/replayed-shell"
     ;;
   build-packs.ts:record)
@@ -57,10 +60,12 @@ export PATH="$scratch/bin:$PATH"
   sed -n '/^# Each boot uses/,$p' terminal/build.sh
 } > "$scratch/build-tail.sh"
 timeout 10 bash "$scratch/build-tail.sh"
+test ! -e "$OUT/shell-inodes.json"
+test "$(cat "$OUT/shell-disk.bin")" = metadata
 test "$(cat "$OUT/shell/part-000")" = shell
 test "$(cat "$OUT/state/part-000")" = state
 test "$(cat "$OUT/shell/count.json")" -eq 1
 test "$(cat "$OUT/state/count.json")" -eq 1
-version="$(cd "$OUT" && sha256sum explore.json state/part-* state/count.json shell/part-* shell/count.json packs/index.json | sha256sum | cut -d ' ' -f 1)"
+version="$(cd "$OUT" && sha256sum explore.json state/part-* state/count.json shell/part-* shell/count.json shell-disk.bin packs/index.json | sha256sum | cut -d ' ' -f 1)"
 test "$(cat "$OUT/version.txt")" = "$version"
 printf '%s\n' 'Snapshot builds overlapped, the quiet marker waited for every check, and both snapshots entered the version hash.'

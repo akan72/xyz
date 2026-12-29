@@ -60,7 +60,11 @@ def sample(browser, args):
         frame.wait_for_function("() => window.samples.command", timeout=30000)
         times = {key: round(value - start, 1) for key, value in frame.evaluate("window.samples").items()}
         assert 0 < times["ready"] < times["command"]
-        print(json.dumps({**times, "packs": [p for p in paths if "/packs/" in p and p.endswith(".bin")]}), flush=True)
+        print(json.dumps({
+            **times,
+            "disk": paths.count("/terminal-assets/shell-disk.bin"),
+            "packs": [p for p in paths if "/packs/" in p and p.endswith(".bin")],
+        }), flush=True)
         return times
     finally:
         context.close()
