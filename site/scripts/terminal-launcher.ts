@@ -117,16 +117,19 @@ window.addEventListener("message", (event) => {
     for (const terminal of terminals) {
         const frame = terminal.frame();
         if (!frame || event.source !== frame.contentWindow) continue;
+        const button = terminal.figure.querySelector("button")!;
+        const canFocus = document.activeElement === frame || (terminal.focusWhenReady() &&
+            (!document.activeElement || document.activeElement === document.body || document.activeElement === button));
         if (event.data?.type === "terminal:state-request") {
+            // Chrome can drop the provisional iframe's focus when it commits
+            // the sandbox navigation. Its early key listener is installed now.
+            if (canFocus) frame.focus();
             void terminal.sendState(frame);
             return;
         }
-        const button = terminal.figure.querySelector("button")!;
         if (event.data === "terminal:release-focus") {
             button.focus();
-        } else if (event.data === "terminal:ready" &&
-            (document.activeElement === frame || (terminal.focusWhenReady() &&
-                (!document.activeElement || document.activeElement === document.body || document.activeElement === button)))) {
+        } else if (event.data === "terminal:ready" && canFocus) {
             frame.focus();
             frame.contentWindow?.postMessage("terminal:focus", "*");
         }
