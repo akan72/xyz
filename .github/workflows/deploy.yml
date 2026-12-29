@@ -141,17 +141,16 @@ jobs:
             chrome=$(command -v google-chrome)
             "$chrome" --version
             wc -c dist/terminal-assets/state/part-*
-            # Check current Chrome as well as the pinned benchmark engine.
+            # Use the installed Chrome on this runner and record its version.
             smoke=0
             "$venv/bin/python" scripts/check-terminal-demo.py http://127.0.0.1:8787 "$chrome" || smoke=$?
-            "$venv/bin/python" -m playwright install chromium --only-shell
             for route in terminal projects; do
               for timing in queued live; do
                 flags=()
                 if [[ "$timing" == live ]]; then flags+=(--after-ready); fi
                 echo "Cold Linux /$route ($timing) at 20 Mbps, 65 ms"
                 "$venv/bin/python" terminal/benchmark-shell.py http://127.0.0.1:8787 \
-                  --runs 5 --demo "$route" "${flags[@]}"
+                  --chromium "$chrome" --runs 5 --demo "$route" "${flags[@]}" || smoke=$?
               done
             done
             exit "$smoke"
