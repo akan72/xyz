@@ -156,6 +156,7 @@ emulator.add_listener("emulator-loaded", async () => {
         console.log("Vimtutor opened the built-in tutorial with a fresh, isolated config on both launches.");
         emulator.stop();
         mkdirSync(dir + "packs");
+        packs.unshift({ name: "prompt", files: JSON.parse(readFileSync(dir + "shell-files.json", "utf8")) });
         packFiles(dir + "flat", dir + "packs", packs, JSON.parse(readFileSync(dir + "fs.json", "utf8")).fsroot);
     } else {
         // Both checks start from the redrawn startup screen, like a visitor.
@@ -197,7 +198,7 @@ async function verifyLayout() {
     await command('test "$LANG" = C.UTF-8 && test "$(git config user.email)" = demo@example.invalid && test "$(git config core.pager)" = cat && printf "guest-%s\\n" ok', /guest-ok/);
     await command('test "$(ls /sys/class/net)" = lo && printf "guest-%s\\n" offline', /guest-offline/);
     await command('nvim --headless "+lua assert(vim.g.colors_name == \'gruvbox\'); print(\'nvim-\' .. vim.g.colors_name)" +qa', /nvim-gruvbox/);
-    await command("test \"$(tmux show-options -gv status-interval)\" = 2 && [[ $(tmux show-options -gv status-right) == *powerline.sh* ]] && printf 'status-%s\\n' restored", /status-restored/);
+    await command("test \"$(tmux show-options -gv status-interval)\" = 2 && [[ $(tmux show-options -gv status-right) == *%H:%M* && $(tmux show-options -gv 'status-format[0]') == *status-right* ]] && printf 'status-%s\\n' restored", /status-restored/);
     console.log("Demo restored in ~/dotfiles with Neovim's tutorial in the wider left pane, the wrapping guide without a file tree at the top right, and the focused shell below it. Git is clean; the guest has only loopback; Neovim loaded gruvbox.");
 
     await command("tmux resize-pane -Z");
@@ -221,12 +222,14 @@ async function verifyLayout() {
     terminal.resize(100, 40);
     await settle(/Try the dotfiles/);
 
-    const widths = /(\d+),(\d+),(\d+);/;
     for (const cols of [100, 160]) {
         terminal.resize(cols, 40);
         press("\x01r");
         await settle();
-        await command(`printf '%s;\\n' "$(tmux list-panes -F '#{pane_width}' | paste -sd,)"`, widths);
+        // A pane redraw can repeat the previous result. Tag each probe so
+        // only the new measurement can satisfy it, even in scrollback.
+        const widths = new RegExp('widths-' + cols + '-([0-9]+),([0-9]+),([0-9]+);');
+        await command(`printf 'widths-%s-%s;\\n' ${cols} "$(tmux list-panes -F '#{pane_width}' | paste -sd,)"`, widths);
         const [left, top, right] = screen().match(widths)!.slice(1).map(Number);
         if (left !== Math.floor(cols * 0.65) || top !== right || left + right + 1 !== cols) {
             throw new Error(`Unexpected pane widths at ${cols} columns: ${left}, ${top}, ${right}`);

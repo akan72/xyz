@@ -17,7 +17,8 @@ const seconds = () => ((Date.now() - started) / 1000).toFixed(1);
 const shell = process.argv[3] === "--shell";
 const outputFile = dir + (shell ? "shell.bin" : "state.bin");
 const snapshotDeadline = 2 * 60 * 1000;
-const options = vmOptions(dir);
+const options = vmOptions(dir, shell);
+options.bzimage = { url: dir + "vmlinuz" };
 if (shell) options.cmdline = options.cmdline + " xyz_shell=1";
 const emulator = new V86(options) as unknown as Emulator;
 const terminal = buildConsole(emulator);
@@ -104,7 +105,7 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
     const state = new Uint8Array(await emulator.save_state());
     writeFileSync(outputFile, state);
     // Keep the shell compression single-threaded alongside the tutorial build.
-    const compression = shell ? ["-14", "-T1"] : ["-19", "-T0", "-B32MiB"];
+    const compression = shell ? ["-19", "-T1"] : ["-19", "-T0", "-B32MiB"];
     execFileSync("zstd", [...compression, "--long=25", "-f", "-q", "--rm", outputFile]);
     console.log(`Saved ${(state.length / 1e6).toFixed(0)} MB state to ${outputFile}.zst`);
     clearTimeout(deadline);

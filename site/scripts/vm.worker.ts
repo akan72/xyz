@@ -1,0 +1,146 @@
+import { type GuestMemory, prepareFreshMemory } from "./terminal-memory.ts";
+import { V86 } from "v86";
+import { vmOptions } from "../../terminal/vm-options.ts";
+import { type PackIndex, createPackLoader, fetchAsset, versionedAsset } from "./terminal-assets.ts";
+
+export type Prepare = {
+    type: "prepare";
+    wasm: WebAssembly.Module;
+    bios: ArrayBuffer;
+    vgaBios: ArrayBuffer;
+    files: string;
+    version: string;
+    shell: boolean;
+    promptFiles: PackIndex;
+};
+export type Request = Prepare | { type: "restore"; state: ArrayBuffer; cols: number; rows: number }
+    | { type: "resize"; cols: number; rows: number } | { type: "key"; text: string };
+
+function failed(error: unknown) {
+    self.postMessage({ error: error instanceof Error ? error.message : String(error) });
+}
+
+// Queue input behind the restore, even if the user types into the frame early.
+type Machine = Awaited<ReturnType<typeof prepare>>;
+let release: (machine: Machine) => void;
+const running = new Promise<Machine>(resolve => { release = resolve; });
+let prepared: Promise<Machine>;
+self.onmessage = async ({ data }: MessageEvent<Request>) => {
+    try {
+        if (data.type === "prepare") {
+            prepared = prepare(data);
+            await prepared;
+        } else if (data.type === "restore") {
+            const vm = await prepared;
+            await vm.restore(data.state, data.cols, data.rows);
+            release(vm);
+        } else {
+            const vm = await running;
+            if (data.type === "resize") vm.resize(data.cols, data.rows);
+            else vm.send(data.text);
+        }
+    } catch (error) {
+        failed(error);
+    }
+};
+
+// Instantiate the CPU and allocate RAM while the parent downloads the snapshot.
+// Only the sandbox draws the terminal. The VM thread never touches the DOM.
+async function prepare({ files, shell, version, wasm, bios, vgaBios, promptFiles }: Prepare) {
+    const emulator = new V86({
+        ...vmOptions(files, shell),
+        wasm_fn: async (imports) => (await WebAssembly.instantiate(wasm, imports)).exports,
+        bios: { buffer: bios },
+        vga_bios: { buffer: vgaBios },
+        filesystem: { baseurl: files + "packs/" },
+        autostart: false,
+    });
+    await new Promise<void>(resolve => emulator.add_listener("emulator-loaded", () => resolve()));
+    const { fs9p } = emulator as unknown as { fs9p: { storage: FileStorage } };
+    loadPacks(fs9p.storage, files + "packs/", version, promptFiles);
+    emulator.add_listener("virtio-console0-output-bytes", (bytes: Uint8Array) => self.postMessage({ bytes }));
+
+    // v86's virtio console drops input, and resizes, that arrive while the
+    // VM has no buffer posted for them ("TODO: Buffer" in its source), so
+    // fast typing and pastes lost characters. Hold them here until the VM
+    // is ready for each. The bus and queues aren't in v86's types.
+    type Queue = { has_request(): boolean; is_configured(): boolean };
+    const internals = emulator as unknown as {
+        bus: { send(event: string, data: unknown): void };
+        v86: { cpu: GuestMemory & { devices: { virtio_console: { virtio: { queues: Queue[] } } } } };
+    };
+    const restoreMemory = prepareFreshMemory(internals.v86.cpu);
+    const { bus } = internals;
+    const encoder = new TextEncoder();
+    let input = new Uint8Array(0);
+    let size: [number, number] | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const pump = () => {
+        clearTimeout(timer);
+        const queues = internals.v86.cpu.devices.virtio_console.virtio.queues;
+        if (size && queues[2].is_configured() && queues[2].has_request()) {
+            // v86 writes the two numbers in the order Linux reads as
+            // rows, then columns, so they go in swapped
+            bus.send("virtio-console0-resize", [size[1], size[0]]);
+            size = null;
+        }
+        // Each buffer the VM posts is at least a page, so 1 KB always fits
+        while (input.length && queues[0].has_request()) {
+            bus.send("virtio-console0-input-bytes", input.slice(0, 1024));
+            input = input.slice(1024);
+        }
+        if (input.length || size) timer = setTimeout(pump, 10);
+    };
+    const send = (text: string) => {
+        const bytes = encoder.encode(text);
+        const joined = new Uint8Array(input.length + bytes.length);
+        joined.set(input);
+        joined.set(bytes, input.length);
+        input = joined;
+        pump();
+    };
+    function resize(cols: number, rows: number) {
+        size = [cols, rows];
+        pump();
+    }
+    async function restore(state: ArrayBuffer, cols: number, rows: number) {
+        await restoreMemory(() => emulator.restore_state(state));
+        resize(cols, rows);
+        send("\x01r");
+        await emulator.run();
+    }
+    return { restore, resize, send };
+}
+
+// v86's 9p storage looks up a complete file on a cache miss. The asset
+// chunks contain independently zstd-compressed files; inflate only the one it needs.
+type FileStorage = {
+    load_from_server(sha: string, size: number): Promise<Uint8Array>;
+    cache(sha: string, data: Uint8Array): Promise<void>;
+    uncache(sha: string): void;
+    zstd_decompress(size: number, compressed: Uint8Array): ArrayBuffer;
+};
+
+// Most commands in the initial shell run entirely from restored RAM. Do not
+// block them on the index of every file in the guest.
+function loadPacks(storage: FileStorage, url: string, version: string, promptFiles: PackIndex) {
+    const load = createPackLoader(url, version);
+    let index: Promise<PackIndex> | undefined;
+    const allFiles = () => index ??= fetchAsset(versionedAsset(url + "index.json", version))
+        .then(response => response.json() as Promise<PackIndex>);
+    // Keep files the VM has read even after close; the chunk cache stays bounded.
+    storage.uncache = () => {};
+    storage.load_from_server = async (sha, size) => {
+        try {
+            const [pack, offset, length] = promptFiles[sha] ?? (await allFiles())[sha];
+            const bytes = (await load(pack)).subarray(offset, offset + length);
+            if (bytes.length !== length) throw new Error("Incomplete terminal file");
+            const data = new Uint8Array(storage.zstd_decompress(size, bytes));
+            await storage.cache(sha, data);
+            return data;
+        } catch (error) {
+            failed(error);
+            throw error;
+        }
+    };
+}

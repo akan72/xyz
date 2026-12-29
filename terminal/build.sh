@@ -57,6 +57,8 @@ sed -i 's/level=19/level=7/g' "$WORK/copy-to-sha256.py"
 python3 "$WORK/fs2json.py" --zstd --out "$WORK/assets/fs.json" "$WORK/rootfs.tar"
 python3 "$WORK/copy-to-sha256.py" --zstd "$WORK/rootfs.tar" "$WORK/assets/flat"
 cp ../node_modules/v86/build/v86.wasm ../node_modules/ghostty-web/ghostty-vt.wasm "$WORK/assets/"
+# Only the build boots from the kernel. Restores start from saved RAM.
+tar -xOf "$WORK/rootfs.tar" boot/vmlinuz > "$WORK/assets/vmlinuz"
 cp v86-bios/seabios.bin v86-bios/vgabios.bin "$WORK/assets/"
 
 NERD_FONTS=v3.4.0
@@ -68,7 +70,7 @@ unzip -p "$WORK/symbols.zip" LICENSE > "$WORK/assets/nerd-fonts-license.txt"
 python3 subset-icons.py "$WORK/rootfs.tar" "$WORK/assets/SymbolsNerdFontMono-Regular.ttf"
 
 # Each boot uses the same read-only scanned filesystem and writes its own state.
-node build-state.ts "$WORK/assets" --shell &
+(node build-state.ts "$WORK/assets" --shell && node verify-shell.ts "$WORK/assets") &
 shell_snapshot=$!
 jobs+=("$shell_snapshot")
 node build-state.ts "$WORK/assets"
@@ -77,9 +79,6 @@ jobs=("$scan")
 
 # Record the packs and check the restored demo at once, each in its own VM.
 declare -A tasks
-node verify-shell.ts "$WORK/assets" > "$WORK/shell.log" 2>&1 &
-tasks[shell]=$!
-jobs+=("${tasks[shell]}")
 for task in record layout slots; do
     node build-packs.ts "$WORK/assets" "$task" "$WORK/quiet" > "$WORK/$task.log" 2>&1 &
     tasks[$task]=$!
@@ -87,7 +86,7 @@ for task in record layout slots; do
 done
 tasks[scan]=$scan
 failed=0
-for task in scan shell record slots layout; do
+for task in scan record slots layout; do
     # The other VMs have stopped, so the layout check can time the editors.
     if [[ "$task" == layout ]]; then touch "$WORK/quiet"; fi
     status=0
@@ -102,13 +101,16 @@ if (( failed )); then
     exit 1
 fi
 python3 explore-files.py "$WORK/rootfs.tar" "$WORK/assets/explore.json"
-rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json"
+rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json" "$WORK/assets/vmlinuz" "$WORK/assets/shell-files.json"
 
 # Small parts so a dropped connection retries 2 MB, not the whole snapshot.
 for mode in state shell; do
     dir="$WORK/assets/$mode"
     mkdir "$dir"
-    split -b 2M -d -a 3 "$dir.bin.zst" "$dir/part-"
+    # Fit the compact shell in one wave of three requests.
+    size=2M
+    if [[ "$mode" == shell ]]; then size=2304K; fi
+    split -b "$size" -d -a 3 "$dir.bin.zst" "$dir/part-"
     find "$dir" -name 'part-*' -type f | wc -l > "$dir/count.json"
     rm "$dir.bin.zst"
 done

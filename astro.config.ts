@@ -33,6 +33,16 @@ export default defineConfig({
     },
     // Page-only development uses the deployed Worker for the random-cig images.
     vite: {
+        plugins: [{
+            name: "external-ghostty-wasm",
+            apply: "build",
+            // ghostty-web embeds a second copy as its default URL. The sandbox
+            // only uses the preloaded file, and its CSP disallows data: fetches.
+            transform(code, id) {
+                if (!id.endsWith("/ghostty-web/dist/ghostty-web.js")) return;
+                return code.replace(/data:application\/wasm;base64,[A-Za-z0-9+/=]+/g, "/terminal-assets/ghostty-vt.wasm");
+            },
+        }],
         server: {
             proxy: {
                 "/image": { target: "https://alexkan.xyz", changeOrigin: true },
