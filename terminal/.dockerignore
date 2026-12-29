@@ -13,6 +13,5 @@
 !v86-clock.c
 !linux.config
 !trim-9p.patch
-!offline-net.patch
 !vimtutor
 !zlogin

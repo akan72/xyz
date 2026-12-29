@@ -27,11 +27,8 @@ RUN --mount=type=bind,from=certs,source=/etc/ssl/certs/ca-certificates.crt,targe
 ADD --checksum=sha256:392e4f76ff9c70efabf4dc6d35ed340934b8b8c58e1c02fe8e19c53d842d37d5 https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.123.tar.xz /linux.tar.xz
 WORKDIR /linux
 RUN --network=none tar -xf /linux.tar.xz --strip-components=1
-# Keep Unix sockets and virtio 9p. Without IPv4 the request socket
-# object would reference __reqsk_free from the disabled TCP stack.
-COPY trim-9p.patch offline-net.patch /tmp/
-RUN --network=none patch -p1 --fuzz=0 < /tmp/trim-9p.patch \
- && patch -p1 --fuzz=0 < /tmp/offline-net.patch
+COPY trim-9p.patch /tmp/
+RUN --network=none patch -p1 --fuzz=0 < /tmp/trim-9p.patch
 COPY linux.config .config
 ENV ARCH=i386 CROSS_COMPILE=i686-linux-gnu- KBUILD_BUILD_USER=terminal KBUILD_BUILD_HOST=xyz KBUILD_BUILD_TIMESTAMP="2026-01-01 00:00:00 UTC"
 RUN --network=none make olddefconfig && make -j"$(nproc)" bzImage

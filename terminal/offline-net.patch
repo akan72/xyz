@@ -1,8 +1,0 @@
---- a/net/core/Makefile
-+++ b/net/core/Makefile
-@@ -6 +6 @@
--obj-y := sock.o request_sock.o skbuff.o datagram.o stream.o scm.o \
-+obj-y := sock.o skbuff.o datagram.o stream.o scm.o \
-@@ -10 +10,2 @@
-+obj-$(CONFIG_INET) += request_sock.o
- obj-$(CONFIG_SYSCTL) += sysctl_net_core.o
