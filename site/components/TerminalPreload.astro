@@ -1,0 +1,26 @@
+---
+import { hasExplorer, terminalAssetVersion, terminalShellPartCount, terminalStatePartCount } from "../lib/terminal-asset-version.ts";
+interface Props { embedded?: boolean }
+const { embedded } = Astro.props;
+---
+<script is:inline data-terminal-version={terminalAssetVersion} data-state-parts={terminalStatePartCount}
+    data-shell-parts={terminalShellPartCount} data-explorer={hasExplorer ? "yes" : undefined} data-embedded={embedded ? "yes" : undefined}>
+    // Start the first transfer as the HTML arrives. The launcher picks up
+    // this request and starts the other parts alongside the sandbox.
+    (() => {
+        const script = document.currentScript;
+        const { terminalVersion, stateParts, shellParts, explorer, embedded } = script.dataset;
+        if (!terminalVersion || typeof WebAssembly === "undefined" || navigator.connection?.saveData ||
+            matchMedia("(prefers-reduced-data: reduce)").matches) return;
+        const mode = embedded ? null : new URLSearchParams(location.search).get("mode");
+        if (mode === "explore" && explorer) return;
+        const shell = mode === "shell" && Boolean(shellParts);
+        if (!shell && !stateParts) return;
+        const controller = new AbortController();
+        const folder = shell ? "shell" : "state";
+        const first = fetch("/terminal-assets/" + folder + "/part-000?v=" + terminalVersion, {
+            credentials: "omit", priority: "low", signal: controller.signal,
+        }).then(response => response.ok ? response.arrayBuffer() : null).catch(() => null);
+        Object.assign(script, { download: { controller, first, shell } });
+    })();
+</script>

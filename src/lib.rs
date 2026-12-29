@@ -123,6 +123,20 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             return Response::redirect_with_status(url.join(&location)?, 301);
         }
     }
+    if path == "/terminal-explore" {
+        let origin = url.origin().ascii_serialization();
+        let headers = res.headers().clone();
+        headers.set(
+            "content-security-policy",
+            &format!(
+                "default-src 'none'; sandbox allow-scripts; frame-ancestors 'self'; \
+                 base-uri 'none'; form-action 'none'; connect-src 'none'; \
+                 script-src {origin}/_astro/; worker-src blob:; style-src 'unsafe-inline'"
+            ),
+        )?;
+        headers.set("referrer-policy", "no-referrer")?;
+        return Ok(res.with_headers(headers));
+    }
     if path == "/terminal-embed" {
         let origin = url.origin().ascii_serialization();
         let headers = res.headers().clone();

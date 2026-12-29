@@ -2,18 +2,21 @@
 // DEMO: records which files the VM reads when a visitor tries the shell,
 // Neovim and git, and packs each set into one download in
 // packs/. Run after build-state.mjs, from the same saved machine as a visitor.
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { V86 } from "v86";
 import { buildConsole } from "./build-console.mjs";
 import { packFiles } from "./pack-files.mjs";
+import { firstScreen } from "./first-screen.ts";
+import { snapshotMemory } from "./pages.ts";
 import { vmOptions } from "./vm-options.ts";
 
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
 const assertParked = (slots, label) => command(
     `(for slot in ${slots}; do test -d "$slot/ready" && read -r pid < "$slot"/session.*/pid && read -rA stat < /proc/$pid/stat && [[ $stat[3] = T ]] || exit 1; done) && printf '%s-%s\\n' ${label} preloaded`,
-    new RegExp(`${label}-preloaded`),
+    // The marker can be printed before the shell is ready for the editor command.
+    new RegExp(`${label}-preloaded.*➜`, "s"),
 );
 
 // The first redraw and then what a visitor is likely to try. A file goes
@@ -21,6 +24,16 @@ const assertParked = (slots, label) => command(
 const PACKS = [
     {
         name: "startup", run: async () => {
+            // Capture the actual startup layouts before exercising any commands.
+            const capture = async (cols, rows) => {
+                terminal.resize(cols, rows);
+                press("\x01r");
+                await settle(/Welcome to the Neovim Tutorial/);
+                return firstScreen(dir, output, cols, rows);
+            };
+            const wide = await capture(116, 36);
+            const narrow = await capture(40, 30);
+            writeFileSync(dir + "tutorial-screen.json", JSON.stringify({ wide, narrow }));
             // Match the browser's first resize and tmux redraw, then exercise
             // shell input without pulling in the files for an external command.
             terminal.resize(160, 40);
@@ -60,7 +73,10 @@ const PACKS = [
     },
 ];
 
+const memory = snapshotMemory(new WebAssembly.Module(readFileSync(dir + "v86.wasm")));
+const pageOrder = [];
 const emulator = new V86({
+    wasm_fn: memory.instantiate,
     ...vmOptions(dir),
     initial_state: { url: dir + "state.bin.zst" },
 });
@@ -91,7 +107,10 @@ const settle = async (until) => {
         const quiet = Date.now() - Math.max(lastLoad, sent);
         if (quiet > 6000 && (!until || until.test(screen()))) return;
     }
-    throw new Error(`Timed out waiting for ${until}. Recent console output: ${JSON.stringify(screen().slice(-500))}`);
+    console.error(`Timed out waiting for ${until}. Recent console output: ${JSON.stringify(screen().slice(-500))}`);
+    // Distinguish a stalled console from failed assertions and timing checks.
+    // No packs have been published yet. The build can replay the same VM once.
+    process.exit(75);
 };
 // robbyrussell's prompt, back at the shell
 const PROMPT = /➜/;
@@ -124,6 +143,7 @@ const nvim = async (file, name, content, check = () => {}) => {
 };
 
 emulator.add_listener("emulator-loaded", async () => {
+    memory.trace(emulator.v86.cpu, page => pageOrder.push(page));
     const { net, virtio_net } = emulator.v86.cpu.devices;
     if (net || virtio_net || emulator.network_adapter) throw new Error("The terminal VM has an emulated network device or relay");
     const storage = emulator.fs9p.storage;
@@ -138,6 +158,7 @@ emulator.add_listener("emulator-loaded", async () => {
     const packs = [];
     for (const pack of PACKS) {
         const start = order.length;
+        console.log(`Replaying ${pack.name}`);
         await pack.run();
         packs.push({ name: pack.name, files: order.slice(start) });
     }
@@ -177,7 +198,7 @@ emulator.add_listener("emulator-loaded", async () => {
     await command("\x1b:lua assert(vim.o.shell == '/bin/sh'); assert(not vim.v.servername:match('^/tmp/terminal%-nvim/')); vim.cmd('qa!')");
     await command("test -d /tmp/terminal-nvim/1/ready && printf 'slot-%s\\n' preserved", /slot-preserved/);
     console.log("Neovim honored the shell override without claiming the resident slot.");
-    await command("test \"$(tmux show-options -gv status-interval)\" = 2 && [[ $(tmux show-options -gv status-right) == *powerline.sh* ]] && printf 'status-%s\\n' restored", /status-restored/);
+    await command("test \"$(tmux show-options -gv status-interval)\" = 2 && [[ $(tmux show-options -gv status-right) == *%H:%M* && $(tmux show-options -gv 'status-format[0]') == *status-right* ]] && printf 'status-%s\\n' restored", /status-restored/);
     console.log("Demo restored in ~/dotfiles with Neovim's tutorial in the wider left pane, the wrapping guide without a file tree at the top right, and the focused shell below it. Git is clean; the guest has only loopback; Neovim loaded gruvbox.");
 
     await command("tmux resize-pane -Z");
@@ -201,12 +222,14 @@ emulator.add_listener("emulator-loaded", async () => {
     terminal.resize(100, 40);
     await settle(/Try the dotfiles/);
 
-    const widths = /(\d+),(\d+),(\d+);/;
     for (const cols of [100, 160]) {
         terminal.resize(cols, 40);
         press("\x01r");
         await settle();
-        await command(`printf '%s;\\n' "$(tmux list-panes -F '#{pane_width}' | paste -sd,)"`, widths);
+        // A pane redraw can repeat the previous result. Tag each probe so
+        // only the new measurement can satisfy it, even in scrollback.
+        const widths = new RegExp('widths-' + cols + '-([0-9]+),([0-9]+),([0-9]+);');
+        await command(`printf 'widths-%s-%s;\\n' ${cols} "$(tmux list-panes -F '#{pane_width}' | paste -sd,)"`, widths);
         const [left, top, right] = screen().match(widths).slice(1).map(Number);
         if (left !== Math.floor(cols * 0.65) || top !== right || left + right + 1 !== cols) {
             throw new Error(`Unexpected pane widths at ${cols} columns: ${left}, ${top}, ${right}`);
@@ -231,7 +254,9 @@ emulator.add_listener("emulator-loaded", async () => {
     console.log("Closing a resident Neovim pane stopped its headless editor and the replenished slot opened test.md.");
     emulator.stop();
 
+    writeFileSync(dir + "../page-order.json", JSON.stringify(pageOrder));
     mkdirSync(dir + "packs");
+    packs.unshift({ name: "prompt", files: JSON.parse(readFileSync(dir + "shell-files.json", "utf8")) });
     packFiles(dir + "flat", dir + "packs", packs, JSON.parse(readFileSync(dir + "fs.json", "utf8")).fsroot);
     emulator.destroy();
 });

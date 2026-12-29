@@ -259,3 +259,15 @@ test("R2 image serving remains unchanged", { skip: !cigId }, async () => {
     assert.equal(response.headers.get("cache-control"), "public, max-age=86400, s-maxage=31536000");
     assert.ok(Buffer.from(await response.arrayBuffer()).subarray(0, 2).equals(Buffer.from([0xff, 0xd8])));
 });
+
+test("the dotfiles explorer cannot make network connections", async () => {
+    const response = await request("/terminal-explore");
+    assert.equal(response.status, 200);
+    const csp = response.headers.get("content-security-policy")!.split(";").map(rule => rule.trim());
+    for (const rule of ["default-src 'none'", "sandbox allow-scripts", "frame-ancestors 'self'",
+        "connect-src 'none'", "worker-src blob:", "script-src " + origin + "/_astro/"]) assert.ok(csp.includes(rule));
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    const embed = parse(await response.text());
+    assert.ok(embed.querySelector(".terminal-figure")?.getAttribute("data-files"));
+    assert.equal(embed.querySelectorAll("link[rel=preload]").length, 0);
+});

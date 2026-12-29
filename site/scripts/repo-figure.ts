@@ -258,7 +258,26 @@ function mountAll() {
     }
     for (const figure of document.querySelectorAll<HTMLElement>(".repo-figure:not([data-mounted])")) {
         figure.dataset.mounted = "";
-        mount(figure);
+        if (typeof IntersectionObserver === "undefined") {
+            mount(figure);
+            continue;
+        }
+        // The terminal above can expand during the first intersection
+        // callback. Check the settled position before loading the diff engine.
+        const margin = 150;
+        const observer = new IntersectionObserver((entries) => {
+            if (!entries.some(entry => entry.isIntersecting)) return;
+            requestAnimationFrame(() => {
+                if (!figure.isConnected) return;
+                const rect = figure.getBoundingClientRect();
+                if (rect.top > innerHeight + margin || rect.bottom < -margin) return;
+                observer.disconnect();
+                figures.delete(figure);
+                mount(figure);
+            });
+        }, { rootMargin: `${margin}px 0px` });
+        figures.set(figure, () => observer.disconnect());
+        observer.observe(figure);
     }
 }
 

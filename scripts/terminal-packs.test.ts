@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createPackLoader, loadStartupState, loadState, parentStartup, terminalEmbedSrc } from "../site/scripts/terminal-assets.ts";
+import { prepareFreshMemory } from "../site/scripts/terminal-memory.ts";
 import { packFiles } from "../terminal/pack-files.mjs";
 
 test("snapshot fetches use one version, omit credentials and preserve slice order", async (t) => {
@@ -12,6 +13,7 @@ test("snapshot fetches use one version, omit credentials and preserve slice orde
     let finishFirst: (response: Response) => void;
     t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
         assert.equal(options.credentials, "omit");
+        assert.equal(options.priority, "low");
         assert.equal(options.signal, controller.signal);
         const [part, query] = url.split("/").at(-1)!.split("?");
         assert.equal(query, "v=test-version");
@@ -161,4 +163,116 @@ test("terminal chunks retain every file without duplicating hot files", (t) => {
         const [file, offset, length] = index[name];
         assert.deepEqual(readFileSync(join(packs, file)).subarray(offset, offset + length), bytes);
     }
+});
+
+test("quick shell selects only its own fixed directory, including fallback", async (t) => {
+    const paths: string[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+        paths.push(url);
+        assert.equal(options.credentials, "omit");
+        if (url.includes("count.json")) return Response.json(2);
+        return new Response(url.includes("000") ? "a" : "b");
+    });
+    const frame = {} as Window;
+    Object.assign(frame, { parent: frame });
+    const buffer = await loadStartupState(frame, "fresh", undefined, true);
+    assert.equal(new TextDecoder().decode(buffer), "ab");
+    assert.deepEqual(paths, ["part-000", "count.json", "part-001"].map(p => "/terminal-assets/shell/" + p + "?v=fresh"));
+});
+
+test("count metadata cannot trigger an unbounded download", async (t) => {
+    const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(100000));
+    await assert.rejects(loadState("x", undefined, undefined, true), /Invalid terminal part count/);
+    assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("snapshot downloads leave room for the frame and reassemble out-of-order parts", async (t) => {
+    const parts = Array.from({ length: 7 }, () => Promise.withResolvers<Response>());
+    let active = 0, peak = 0;
+    const fetch = t.mock.method(globalThis, "fetch", async (url: string) => {
+        const index = Number(url.split("-").at(-1));
+        peak = Math.max(peak, ++active);
+        const response = await parts[index].promise;
+        active--;
+        return response;
+    });
+    const state = loadState("", undefined, parts.length, true);
+    assert.equal(fetch.mock.callCount(), 3);
+    for (const index of [2, 3, 4, 1, 6, 0, 5]) {
+        parts[index].resolve(new Response(String(index)));
+        await new Promise<void>(resolve => setImmediate(resolve));
+    }
+    assert.equal(new TextDecoder().decode(await state), "0123456");
+    assert.equal(peak, 3);
+    assert.equal(fetch.mock.callCount(), parts.length);
+});
+
+test("fresh RAM clears firmware, leaves neighboring bytes alone and restores v86 on failure", async () => {
+    const bytes = new Uint8Array(32).fill(0xff);
+    const mem8 = bytes.subarray(4, 28);
+    mem8.fill(0, 4, 12);
+    const zero = (start: number, size: number) => { mem8.fill(0, start, start + size); };
+    const cpu = { mem8, zero_memory: zero };
+    const restore = prepareFreshMemory(cpu);
+    assert.deepEqual(mem8, new Uint8Array(24));
+    await assert.rejects(restore(async () => {
+        cpu.zero_memory(0, mem8.length);
+        assert.deepEqual(mem8, new Uint8Array(24));
+        assert.equal(bytes[3], 0xff);
+        assert.equal(bytes[28], 0xff);
+        mem8.fill(42);
+        cpu.zero_memory(1, 2);
+        assert.deepEqual([...mem8.slice(0, 4)], [42, 0, 0, 42]);
+        throw new Error("bad state");
+    }), /bad state/);
+    assert.equal(cpu.zero_memory, zero);
+});
+
+test("a new allocation or a second clear still goes through v86", async () => {
+    let calls = 0;
+    const cpu = {
+        mem8: new Uint8Array(16),
+        zero_memory(start: number, size: number) {
+            this.mem8.fill(0, start, start + size);
+            calls++;
+        },
+    };
+    const restore = prepareFreshMemory(cpu);
+    await restore(async () => {
+        cpu.zero_memory(0, 16);
+        assert.equal(calls, 0);
+        cpu.mem8.fill(5);
+        cpu.zero_memory(0, 16);
+        assert.equal(calls, 1);
+        assert.deepEqual(cpu.mem8, new Uint8Array(16));
+    });
+    const another = prepareFreshMemory(cpu);
+    cpu.mem8 = new Uint8Array(16).fill(4);
+    await another(async () => cpu.zero_memory(0, 16));
+    assert.equal(calls, 2);
+    assert.deepEqual(cpu.mem8, new Uint8Array(16));
+});
+
+test("a failed transfer stops the queue from starting more snapshot parts", async (t) => {
+    const pending = Promise.withResolvers<Response>();
+    const fetch = t.mock.method(globalThis, "fetch", async (url: string) =>
+        url.endsWith("part-001") ? new Response(null, { status: 404 }) : pending.promise);
+    await assert.rejects(loadState("", undefined, 10), /404/);
+    pending.resolve(new Response("part"));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(fetch.mock.callCount(), 3);
+});
+
+test("a multipart tutorial reuses the head request and recovers from an early failure", async (t) => {
+    const calls: string[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string) => {
+        calls.push(url);
+        return new Response(url.includes("part-000") ? "retry" : "tail");
+    });
+    const first = new TextEncoder().encode("head").buffer;
+    const load = (part: ArrayBuffer | null) => loadState("v1", undefined, 2, false, Promise.resolve(part));
+    assert.equal(new TextDecoder().decode(await load(first)), "headtail");
+    assert.deepEqual(calls, ["/terminal-assets/state/part-001?v=v1"]);
+    assert.equal(new TextDecoder().decode(await load(null)), "retrytail");
+    assert.equal(calls.filter(url => url.includes("part-000")).length, 1);
 });

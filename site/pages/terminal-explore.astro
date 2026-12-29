@@ -1,0 +1,32 @@
+---
+import { readFileSync } from "node:fs";
+import { hasExplorer } from "../lib/terminal-asset-version.ts";
+
+// Ship only the scanned text projection. The opaque frame cannot fetch any files.
+const files = hasExplorer ? readFileSync("public/terminal-assets/explore.json", "utf8") : "";
+---
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="robots" content="noindex">
+        <title>Dotfiles explorer</title>
+    </head>
+    <body>
+        <div class="terminal-figure" data-files={files}>
+            <div class="status" role="status">Opening the dotfiles…</div>
+            <div class="screen" hidden></div>
+        </div>
+        <script src="../scripts/terminal-explorer.ts"></script>
+    </body>
+</html>
+<style>
+    body { margin: 0; background: #282828; color: #ebdbb2; font: 14px/1.55 ui-monospace, monospace; }
+    .terminal-figure { display: flex; flex-direction: column; height: 100dvh; }
+    .status { padding: 10px 16px; color: #83a598; border-bottom: 1px solid #504945; }
+    .screen { overflow: auto; padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .screen :global(label) { display: flex; color: #b8bb26; }
+    .screen :global(input) { flex: 1; min-width: 0; font: inherit; color: #ebdbb2; background: transparent; border: none; padding: 0; }
+    .screen :global(input:focus) { outline: none; box-shadow: 0 1px #928374; }
+</style>

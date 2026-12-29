@@ -1,15 +1,23 @@
 ---
+import { hasExplorer, terminalShellPartCount } from "../lib/terminal-asset-version.ts";
+import TerminalPreload from "../components/TerminalPreload.astro";
 import Page from "../layouts/Page.astro";
 import TerminalEmbed from "../components/TerminalEmbed.astro";
 ---
 <Page title="Terminal | alexkan.xyz" description="My dotfiles, running on Linux inside your browser tab.">
+    <TerminalPreload slot="head-scripts" />
     <h1>Terminal</h1>
     <p>
-        Try my <a href="https://github.com/akan72/dotfiles" target="_blank">dotfiles</a> in a small Linux VM
-        running in this tab: zsh with oh-my-zsh, tmux, and Neovim with my plugins. The VM has no network,
-        and what you type stays in your browser. Stop the terminal or leave the page to discard your changes.
+        Try my <a href="https://github.com/akan72/dotfiles" target="_blank">dotfiles</a> in this tab.
+        {hasExplorer && "The explorer runs Bash commands on an in-memory copy."} Linux runs zsh, tmux and Neovim
+        with my plugins. What you type stays in your browser. Stopping or switching sessions discards your changes.
     </p>
-    <TerminalEmbed autostart="immediate" />
+    <p class="modes">
+        {hasExplorer && <><a href="/terminal?mode=explore" data-astro-reload>Instant explorer</a> · </>}
+        {terminalShellPartCount && <><a href="/terminal?mode=shell" data-astro-reload>Linux shell</a> · </>}
+        <a href="/terminal" data-astro-reload>Neovim tutorial</a>
+    </p>
+    <TerminalEmbed />
 </Page>
 
 <style>

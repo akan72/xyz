@@ -1,0 +1,15 @@
+--- a/fs/drop_caches.c
++++ b/fs/drop_caches.c
+@@ -12,4 +12,5 @@
+ #include <linux/gfp.h>
+ #include <linux/swap.h>
++#include <linux/magic.h>
+ #include "internal.h"
+
+@@ -40 +41,5 @@
+-		invalidate_mapping_pages(inode->i_mapping, 0, -1);
++		/* The VM builder trims 9p after login. Let Linux fault clean
++		 * file pages back in, keeping anonymous copy-on-write pages. */
++		if (sb->s_magic == V9FS_MAGIC && S_ISREG(inode->i_mode))
++			unmap_mapping_range(inode->i_mapping, 0, 0, 0);
++		invalidate_mapping_pages(inode->i_mapping, 0, -1);

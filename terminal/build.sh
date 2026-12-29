@@ -6,6 +6,10 @@ OUT=../public/terminal-assets
 WORK=$(mktemp -d)
 container=
 cleanup() {
+    if [[ -n "${shell_pid:-}" ]]; then
+        kill "$shell_pid" 2>/dev/null || true
+        wait "$shell_pid" 2>/dev/null || true
+    fi
     if [[ -n "$container" ]]; then docker rm "$container" >/dev/null; fi
     rm -rf "$WORK"
 }
@@ -30,6 +34,7 @@ docker run --rm --network none -v "$WORK/rootfs.tar:/rootfs.tar:ro" -v "$PWD/git
     '
 
 mkdir -p "$WORK/assets/flat"
+python3 explore-files.py "$WORK/rootfs.tar" "$WORK/assets/explore.json"
 # Use the packers from the same upstream revision as the locked v86 runtime.
 V86_TOOLS=https://raw.githubusercontent.com/copy/v86/315b2b0b758703ef0e6cc7b4088d6068f83f3c20/tools
 for script in fs2json.py copy-to-sha256.py; do
@@ -42,9 +47,14 @@ EOF
 # Keep the original demo's compression level; upstream level 19 is much slower.
 sed -i 's/level=19/level=7/g' "$WORK/copy-to-sha256.py"
 python3 "$WORK/fs2json.py" --zstd --out "$WORK/assets/fs.json" "$WORK/rootfs.tar"
-python3 "$WORK/copy-to-sha256.py" --zstd "$WORK/rootfs.tar" "$WORK/assets/flat"
+# Keep boot diagnostics visible in CI instead of logging every guest path.
+python3 "$WORK/copy-to-sha256.py" --zstd "$WORK/rootfs.tar" "$WORK/assets/flat" >"$WORK/copy.log" 2>&1 || {
+    tail -20 "$WORK/copy.log" >&2
+    exit 1
+}
 cp ../node_modules/v86/build/v86.wasm ../node_modules/ghostty-web/ghostty-vt.wasm "$WORK/assets/"
-cp v86-bios/seabios.bin v86-bios/vgabios.bin "$WORK/assets/"
+# Only the build boots from the kernel. Restores start from saved RAM.
+tar -xOf "$WORK/rootfs.tar" boot/vmlinuz > "$WORK/assets/vmlinuz"
 
 NERD_FONTS=v3.4.0
 NERD_FONTS_SHA256=8e617904b980fe3648a4b116808788fe50c99d2d495376cb7c0badbd8a564c47
@@ -54,18 +64,45 @@ unzip -q "$WORK/symbols.zip" SymbolsNerdFontMono-Regular.ttf -d "$WORK/assets"
 unzip -p "$WORK/symbols.zip" LICENSE > "$WORK/assets/nerd-fonts-license.txt"
 python3 subset-icons.py "$WORK/rootfs.tar" "$WORK/assets/SymbolsNerdFontMono-Regular.ttf"
 
-node build-state.mjs "$WORK/assets"
-node build-packs.mjs "$WORK/assets"
-rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json"
+# Independent boots share the same scanned, read-only filesystem input.
+node build-state.mjs "$WORK/assets" --shell &
+shell_pid=$!
+node build-state.mjs "$WORK/assets" || {
+    status=$?
+    if (( status != 75 )); then exit "$status"; fi
+    echo "Silent login. Booting the scanned image again once." >&2
+    node build-state.mjs "$WORK/assets"
+}
+wait "$shell_pid"
+shell_pid=
+node verify-shell.mjs "$WORK/assets"
+# Keep the stock boot path. Profile the tutorial with the exact CPU shipped
+# to the browser, using the same JS API as the locked npm package.
+bash build-emulator.sh "$WORK"
+cp "$WORK/v86/build/v86.wasm" "$WORK/assets/v86.wasm"
+# A silent guest must pass the entire replay from a fresh restore.
+node build-packs.mjs "$WORK/assets" || {
+    status=$?
+    if (( status != 75 )); then exit "$status"; fi
+    echo "Guest stalled. Replaying the unchanged snapshot once." >&2
+    node build-packs.mjs "$WORK/assets"
+}
+node build-pages.mjs "$WORK/assets"
+rm -f "$WORK/assets/shell-inodes.json"
+rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json" "$WORK/assets/vmlinuz" "$WORK/assets/shell-files.json"
 
-mkdir "$WORK/assets/state"
-# Small parts so a dropped connection retries 2 MB, not the whole snapshot.
-split -b 2M -d -a 3 "$WORK/assets/state.bin.zst" "$WORK/assets/state/part-"
-printf '%s\n' "$(find "$WORK/assets/state" -type f | wc -l)" > "$WORK/assets/state/count.json"
-rm "$WORK/assets/state.bin.zst"
+for mode in state shell; do
+    dir="$WORK/assets/$mode"
+    mkdir "$dir"
+    echo "$mode snapshot: $(stat -c %s "$dir.bin.zst") bytes"
+    # One-part snapshots transfer straight from the page to the VM.
+    split -b 4M -d -a 3 "$dir.bin.zst" "$dir/part-"
+    find "$dir" -name 'part-*' -type f | wc -l > "$dir/count.json"
+    rm "$dir.bin.zst"
+done
 (
     cd "$WORK/assets"
-    sha256sum state/part-* state/count.json packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
+    sha256sum v86.wasm pages/*.bin tutorial-disk.bin explore.json tutorial-screen.json state/part-* state/count.json shell/part-* shell/count.json shell-disk.bin packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
 )
 
 if [[ -n "$(find "$WORK/assets" -type f -size +25M -print -quit)" ]] ||

@@ -16,7 +16,7 @@ const dist = (name: string) => readFileSync(`dist/${name}`, "utf8");
 assert.ok(existsSync("dist/index.html"), "build the site first: npm run build");
 
 const htmlFiles = readdirSync("dist", { recursive: true, encoding: "utf8" })
-    .filter((f) => f.endsWith(".html") && f !== "terminal-embed.html").sort();
+    .filter((f) => f.endsWith(".html") && f !== "terminal-embed.html" && f !== "terminal-explore.html").sort();
 const doc = (file: string) => parse(dist(file));
 const indexable = htmlFiles.filter((f) => !doc(f).querySelector('meta[name="robots"][content*="noindex"]'));
 
@@ -192,11 +192,22 @@ test("the terminal mounts from its page script on /terminal and /projects, and t
     assert.equal(page.querySelector(".terminal-figure")?.getAttribute("data-autostart"), "immediate");
     const projects = doc("projects.html").querySelector(".terminal-figure");
     assert.equal(projects?.querySelector("button")?.text, "Start the terminal");
-    assert.equal(projects?.getAttribute("data-autostart"), "nearby");
-    for (const file of htmlFiles.filter(file => file !== "terminal.html")) {
+    assert.equal(projects?.getAttribute("data-autostart"), "immediate");
+    assert.equal(projects?.getAttribute("data-embedded"), "yes");
+    assert.ok(projects?.querySelector('figcaption a[href="/terminal"]'));
+    for (const name of ["projects.html", "terminal.html"]) {
+        const first = doc(name).querySelector("head script[data-terminal-version]");
+        assert.ok(first);
+        assert.equal(first.getAttribute("data-terminal-version"), projects?.getAttribute("data-asset-version"));
+    }
+    for (const file of htmlFiles.filter(file => file !== "terminal.html" && file !== "projects.html")) {
         assert.doesNotMatch(dist(file), /\/terminal-(?:embed|assets\/)/, file);
     }
     const embed = doc("terminal-embed.html");
+    const preloads = embed.querySelectorAll('link[rel="preload"][as="fetch"][crossorigin="anonymous"]');
+    assert.deepEqual(preloads.map(link => link.getAttribute("href")?.split("?")[0]), [
+        "/terminal-assets/v86.wasm", "/terminal-assets/ghostty-vt.wasm",
+    ]);
     const count = "terminal-assets/state/count.json";
     const expected = existsSync(`dist/${count}`) ? dist(count).trim() : undefined;
     for (const figure of [page.querySelector(".terminal-figure"), projects, embed.querySelector(".terminal-figure")]) {
@@ -206,6 +217,14 @@ test("the terminal mounts from its page script on /terminal and /projects, and t
     assert.equal(embed.querySelectorAll("script").length, 1);
     assert.equal(embed.querySelector('meta[name="robots"]')?.getAttribute("content"), "noindex");
     assert.equal(embed.querySelector('[role="status"]')?.text, "Loading the terminal…");
+    if (existsSync("dist/terminal-assets/tutorial-screen.json")) {
+        const preview = embed.querySelector('.restore[aria-hidden="true"]');
+        assert.match(preview?.querySelector(".wide")?.text ?? "", /Welcome to the Neovim Tutorial/);
+        assert.match(preview?.querySelector(".wide")?.text ?? "", /Try the dotfiles/);
+        assert.match(preview?.querySelector(".narrow")?.text ?? "", /Welcome to the Neovim Tutorial/);
+        assert.doesNotMatch(preview?.querySelector(".narrow")?.text ?? "", /Try the dotfiles/);
+        assert.equal(embed.querySelector("[data-started-ms]"), null);
+    }
     assert.ok(!existsSync("dist/terminal-embed.md"));
 });
 
