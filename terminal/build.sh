@@ -71,6 +71,10 @@ node build-state.mjs "$WORK/assets"
 wait "$shell_pid"
 shell_pid=
 node verify-shell.mjs "$WORK/assets"
+# Keep the stock boot path. Profile the tutorial with the exact CPU shipped
+# to the browser, using the same JS API as the locked npm package.
+bash build-emulator.sh "$WORK"
+cp "$WORK/v86/build/v86.wasm" "$WORK/assets/v86.wasm"
 # A silent guest must pass the entire replay from a fresh restore.
 node build-packs.mjs "$WORK/assets" || {
     status=$?
@@ -78,6 +82,7 @@ node build-packs.mjs "$WORK/assets" || {
     echo "Guest stalled. Replaying the unchanged snapshot once." >&2
     node build-packs.mjs "$WORK/assets"
 }
+node build-pages.mjs "$WORK/assets"
 rm -f "$WORK/assets/shell-inodes.json"
 rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json" "$WORK/assets/vmlinuz" "$WORK/assets/shell-files.json"
 
@@ -85,16 +90,14 @@ for mode in state shell; do
     dir="$WORK/assets/$mode"
     mkdir "$dir"
     echo "$mode snapshot: $(stat -c %s "$dir.bin.zst") bytes"
-    # A one-part shell can transfer straight from the page to the VM.
-    size=2M
-    if [[ "$mode" == shell ]]; then size=4M; fi
-    split -b "$size" -d -a 3 "$dir.bin.zst" "$dir/part-"
+    # One-part snapshots transfer straight from the page to the VM.
+    split -b 4M -d -a 3 "$dir.bin.zst" "$dir/part-"
     find "$dir" -name 'part-*' -type f | wc -l > "$dir/count.json"
     rm "$dir.bin.zst"
 done
 (
     cd "$WORK/assets"
-    sha256sum explore.json tutorial-screen.json state/part-* state/count.json shell/part-* shell/count.json shell-disk.bin packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
+    sha256sum v86.wasm pages/*.bin tutorial-disk.bin explore.json tutorial-screen.json state/part-* state/count.json shell/part-* shell/count.json shell-disk.bin packs/index.json | sha256sum | cut -d ' ' -f 1 > version.txt
 )
 
 if [[ -n "$(find "$WORK/assets" -type f -size +25M -print -quit)" ]] ||

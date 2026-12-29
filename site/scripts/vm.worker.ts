@@ -1,4 +1,6 @@
 import { type GuestMemory, prepareFreshMemory } from "./terminal-memory.ts";
+import { snapshotMemory, type PageCPU } from "../../terminal/pages.ts";
+import { type ConsoleDevice, resumeConsole, startupKeys } from "../../terminal/tutorial.ts";
 import { V86 } from "v86";
 import { deferInodes, restoreDisk, type DiskDevice, type ShellDisk } from "../../terminal/shell-fs.ts";
 import { vmOptions } from "../../terminal/vm-options.ts";
@@ -24,6 +26,7 @@ type Machine = Awaited<ReturnType<typeof prepare>>;
 let release: (machine: Machine) => void;
 const running = new Promise<Machine>(resolve => { release = resolve; });
 let prepared: Promise<Machine>;
+let early: string | undefined = "";
 self.onmessage = async ({ data }: MessageEvent<Request>) => {
     try {
         if (data.type === "prepare") {
@@ -33,6 +36,8 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
             const vm = await prepared;
             await vm.restore(data.state, data.cols, data.rows);
             release(vm);
+        } else if (data.type === "key" && early !== undefined) {
+            early += data.text;
         } else {
             const vm = await running;
             if (data.type === "resize") vm.resize(data.cols, data.rows);
@@ -46,9 +51,10 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
 // Instantiate the CPU and allocate RAM while the parent downloads the snapshot.
 // Only the sandbox draws the terminal. The VM thread never touches the DOM.
 async function prepare({ files, shell, version, wasm, promptFiles }: Prepare) {
+    const memory = snapshotMemory(wasm);
     const emulator = new V86({
         ...vmOptions(files, shell),
-        wasm_fn: async (imports) => (await WebAssembly.instantiate(wasm, imports)).exports,
+        wasm_fn: memory.instantiate,
         filesystem: { baseurl: files + "packs/" },
         autostart: false,
     });
@@ -61,16 +67,15 @@ async function prepare({ files, shell, version, wasm, promptFiles }: Prepare) {
     // VM has no buffer posted for them ("TODO: Buffer" in its source), so
     // fast typing and pastes lost characters. Hold them here until the VM
     // is ready for each. The bus and queues aren't in v86's types.
-    type Queue = { has_request(): boolean; is_configured(): boolean };
     const internals = emulator as unknown as {
         bus: { send(event: string, data: unknown): void };
-        v86: { cpu: GuestMemory & { devices: { virtio_9p: DiskDevice; virtio_console: { virtio: { queues: Queue[] } } } } };
+        v86: { cpu: GuestMemory & PageCPU & { devices: { virtio_9p: DiskDevice; virtio_console: ConsoleDevice } } };
     };
-    if (shell) {
-        const url = versionedAsset(files + "shell-disk.bin", version);
-        deferInodes(fs9p, internals.v86.cpu.devices.virtio_9p, async () => {
+    {
+        const url = versionedAsset(files + (shell ? "shell-disk.bin" : "tutorial-disk.bin"), version);
+        deferInodes(fs9p, internals.v86.cpu.devices.virtio_9p, async state => {
             const bytes = await fetchBuffer(url, { credentials: "omit" });
-            return restoreDisk(fs9p, new Uint8Array(bytes));
+            return restoreDisk(fs9p, new Uint8Array(bytes), state);
         }, failed);
     }
     const restoreMemory = prepareFreshMemory(internals.v86.cpu);
@@ -108,9 +113,30 @@ async function prepare({ files, shell, version, wasm, promptFiles }: Prepare) {
         pump();
     }
     async function restore(state: ArrayBuffer, cols: number, rows: number) {
+        if (!shell) {
+            state = memory.restore(internals.v86.cpu, state, fs9p.storage.zstd_decompress, id => {
+                // The guest must see the saved bytes before this instruction
+                // completes. Only this dedicated worker waits on a miss.
+                const url = versionedAsset(files + "pages/" + id + ".bin", version);
+                const xhr = new XMLHttpRequest();
+                xhr.open("GET", url, false);
+                xhr.responseType = "arraybuffer";
+                xhr.send();
+                if (xhr.status !== 200 || !xhr.response?.byteLength) throw new Error("Cannot load tutorial memory " + id);
+                return new Uint8Array(xhr.response);
+            });
+        }
         await restoreMemory(() => emulator.restore_state(state));
-        resize(cols, rows);
-        send(shell ? "\x0c" : "\x01r");
+        const keys = early ?? "";
+        early = undefined;
+        if (shell) {
+            resize(cols, rows);
+            send("\x0c" + keys);
+        } else {
+            resumeConsole(internals.v86.cpu.devices.virtio_console, bytes => self.postMessage({ bytes, pending: true }));
+            if (cols !== 116 || rows !== 36) resize(cols, rows);
+            if (keys) send(cols >= 80 ? startupKeys(keys) : keys);
+        }
         await emulator.run();
     }
     return { restore, resize, send };

@@ -141,6 +141,9 @@ if (figure && !hasWebAssembly()) {
             writing = true;
             term.write(bytes);
             writing = false;
+            // The first DMA buffer was already queued at save time. Wait for
+            // Linux to continue the write before signalling a live terminal.
+            if (data.pending) return;
             if (zoom && !zoom.output(bytes)) {
                 // Keep protocol replies flowing while tmux switches panes.
                 // If the status is missing, show the live terminal and drop
@@ -193,11 +196,16 @@ if (figure && !hasWebAssembly()) {
             const pos = cell(event);
             if (pos) key(`\x1b[<${mouseButton(event)};${pos.col};${pos.row}m`);
         });
+        // The saved tmux client already has focus. Its first real transition
+        // is a blur. Avoid waking the editors again when the iframe opens.
+        let focused = !shell;
         screen.addEventListener("focus", () => {
-            if (term.hasFocusEvents()) key("\x1b[I");
+            if (!focused && term.hasFocusEvents()) key("\x1b[I");
+            focused = true;
         });
         screen.addEventListener("blur", () => {
-            if (term.hasFocusEvents()) key("\x1b[O");
+            if (focused && term.hasFocusEvents()) key("\x1b[O");
+            focused = false;
         });
 
         // Restoring a running program skips its terminal-mode negotiation.

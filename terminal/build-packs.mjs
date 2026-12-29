@@ -9,6 +9,7 @@ import { V86 } from "v86";
 import { buildConsole } from "./build-console.mjs";
 import { packFiles } from "./pack-files.mjs";
 import { firstScreen } from "./first-screen.ts";
+import { snapshotMemory } from "./pages.ts";
 import { vmOptions } from "./vm-options.ts";
 
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
@@ -72,7 +73,10 @@ const PACKS = [
     },
 ];
 
+const memory = snapshotMemory(new WebAssembly.Module(readFileSync(dir + "v86.wasm")));
+const pageOrder = [];
 const emulator = new V86({
+    wasm_fn: memory.instantiate,
     ...vmOptions(dir),
     initial_state: { url: dir + "state.bin.zst" },
 });
@@ -139,6 +143,7 @@ const nvim = async (file, name, content, check = () => {}) => {
 };
 
 emulator.add_listener("emulator-loaded", async () => {
+    memory.trace(emulator.v86.cpu, page => pageOrder.push(page));
     const { net, virtio_net } = emulator.v86.cpu.devices;
     if (net || virtio_net || emulator.network_adapter) throw new Error("The terminal VM has an emulated network device or relay");
     const storage = emulator.fs9p.storage;
@@ -249,6 +254,7 @@ emulator.add_listener("emulator-loaded", async () => {
     console.log("Closing a resident Neovim pane stopped its headless editor and the replenished slot opened test.md.");
     emulator.stop();
 
+    writeFileSync(dir + "../page-order.json", JSON.stringify(pageOrder));
     mkdirSync(dir + "packs");
     packs.unshift({ name: "prompt", files: JSON.parse(readFileSync(dir + "shell-files.json", "utf8")) });
     packFiles(dir + "flat", dir + "packs", packs, JSON.parse(readFileSync(dir + "fs.json", "utf8")).fsroot);

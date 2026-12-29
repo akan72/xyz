@@ -20,7 +20,7 @@ The console uses virtio, so serial drivers and kernel logging are omitted.
 No initramfs or kernel modules are needed. In direct zsh, Neovim and
 vimtutor load on demand, so their first launch can take longer. The build checks the compact snapshot
 offline before splitting it into shell parts. Both sets of parts must be
-deployed with the matching `shell-disk.bin`, pack index and version file.
+deployed with the matching emulator, disk images, RAM packs, file packs and version file.
 A build with no shell manifest uses the original tutorial everywhere.
 
 `/terminal?mode=explore` uses just-bash in a worker.
@@ -54,7 +54,8 @@ replaying the saved VM state.
 ## Build locally
 
 On Linux with Docker able to run `linux/386` containers, Node 22.18+, Python
-with `zstandard` and `fonttools`, `zstd`, curl and unzip:
+with `zstandard` and `fonttools`, `zstd`, curl, unzip, make, patch, clang with
+the wasm32 backend, and stable Rust with the `wasm32-unknown-unknown` target:
 
 ```sh
 npm ci
@@ -74,9 +75,30 @@ A small patch to the pinned kernel lets the build's privileged `drop_caches`
 request also unmap regular files on 9p. Linux can reclaim clean pages
 while retaining private changes. Both boots trim the guest once, then
 exercise resize, line editing and execution, leaving the command out of
-history. The demo is saved at 116 columns by 36 rows to match the desktop embed. The direct shell keeps its
-session history on tmpfs, skips mailbox polling and checks spelling on
-command names only. The tutorial keeps its usual shell settings.
+history. The demo is saved at 116 columns by 36 rows to match the desktop embed. Both focused shells use tmpfs for history, skip mailbox polling and check
+spelling on command names only. The guide's status line updates on editor
+events with a once-a-minute fallback. This keeps the idle pane from polling
+Git while the guest is handling its first keystrokes.
+
+### Resuming a running tutorial
+
+The builder compiles the pinned v86 CPU with a small page fault hook.
+After checking the full image it pauses a real tmux refresh with its first
+transmit descriptor outstanding. Three disposable restores trace physical
+pages used by the kernel, console, tmux and zsh with different input timing.
+The original checkpoint contains none of the profiling keystrokes.
+
+The first download contains a little-endian length, a zstd-compressed byte
+per 4 KiB page, and a compressed v86 state. Zero denotes resident or empty
+RAM. Each other value selects a compressed pack in physical address order.
+The build groups cold pages using the sequence observed by the editor and
+resize replay. The CPU checks pages before caching a translation, including
+JIT mappings. Physical page-table accesses and virtio DMA are covered too.
+On a miss only the dedicated worker blocks, synchronously, until the saved
+bytes are restored. Stopping the iframe terminates the worker. The first
+9p request separately mounts the original inodes and modified file contents
+from `tutorial-disk.bin`. The build replays the paged result and checks
+that a command and the live tutor both respond.
 
 The shell snapshot omits v86's inode table. A replay holds back the entire
 9p filesystem until zsh completes a command. It then records the byte ranges
@@ -100,7 +122,9 @@ Ghostty stays on the frame's main thread.
 While Linux restores, the demo displays the saved session's opening screen.
 The pack recorder captures wide and narrow tmux redraws with Ghostty.
 Astro renders these as escaped text in the sandbox. Keyboard events queued
-during loading go through Ghostty to the guest. Only printable output
+during loading go through Ghostty to the guest. A plain text burst goes to
+zsh as a bracketed paste, with Enter delivered separately. The worker
+acknowledges the pending transmit buffer. Only subsequent printable output
 from the live VM clears the loading view and signals readiness.
 The tutorial initially shows a
 simple tmux window label. After five seconds, tmux renders the window list and

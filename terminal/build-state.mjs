@@ -66,6 +66,9 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         phase = "prime";
         output = "";
         // Prime zsh's lazy bracketed-paste widget as well as command execution.
+        // Keep the focused tmux shell's writes on tmpfs and use ZLE's
+        // built-in bracketed paste for input queued during resume.
+        if (!shell) terminal.key(" HISTFILE=/tmp/visitor-history; unset MAIL MAILPATH; DISABLE_AUTO_TITLE=true; unsetopt correctall; setopt correct; zle -A .bracketed-paste bracketed-paste\r");
         terminal.key("\x1b[200~ [[ -o histignorespace ]] && printf 'shell-%s\\n' ready\x1b[201~\r");
         return;
     }
@@ -107,7 +110,10 @@ emulator.add_listener("virtio-console0-output-bytes", async (bytes) => {
         // The 960 × 550 desktop embed normally fits 116 columns by 36 rows.
         // Restoring at that geometry avoids resizing two live Neovim panes.
         if (shell) terminal.resize(100, 32);
-        else terminal.resize(116, 36);
+        else {
+            terminal.resize(116, 36);
+            terminal.key("\x1b[I"); // Save a focused client, like the dedicated page.
+        }
         output = "";
         // Clear the priming output and drop the leading-space command from zsh history.
         terminal.key("\x0c");

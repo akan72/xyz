@@ -1,0 +1,120 @@
+diff --git a/src/rust/cpu/cpu.rs b/src/rust/cpu/cpu.rs
+index 7b039753..07f5637f 100644
+--- a/src/rust/cpu/cpu.rs
++++ b/src/rust/cpu/cpu.rs
+@@ -2268,6 +2268,9 @@ pub unsafe fn do_page_walk(
+         }
+     }
+
++    // Cover translated loads, stores and instruction fetches, including
++    // generated code, before the mapping enters the software TLB.
++    memory::touch(high);
+     if side_effects && tlb_data[page as usize] == 0 {
+         if valid_tlb_entries_count == VALID_TLB_ENTRY_MAX {
+             profiler::stat_increment(stat::TLB_FULL);
+diff --git a/src/rust/cpu/memory.rs b/src/rust/cpu/memory.rs
+index 49950bbc..7c9bf5e8 100644
+--- a/src/rust/cpu/memory.rs
++++ b/src/rust/cpu/memory.rs
+@@ -1,6 +1,7 @@
+ mod ext {
+     #[link(wasm_import_module = "env")]
+     extern "C" {
++        pub fn load_snapshot_page(page: u32);
+         pub fn mmap_read8(addr: u32) -> i32;
+         pub fn mmap_read32(addr: u32) -> i32;
+
+@@ -28,6 +29,29 @@ use std::ptr;
+ #[allow(non_upper_case_globals)]
+ pub static mut mem8: *mut u8 = ptr::null_mut();
+
++// A nonzero byte marks a 4 KiB page whose saved contents are on demand.
++// Written by the host only while stopped or servicing a synchronous fault.
++static mut DEFERRED: [u8; 512 * 256] = [0; 512 * 256];
++
++#[no_mangle]
++pub fn snapshot_pages() -> *mut u8 { ptr::addr_of_mut!(DEFERRED).cast() }
++
++#[inline(always)]
++pub fn touch(addr: u32) {
++    let page = addr >> 12;
++    if page < 512 * 256 && unsafe { *snapshot_pages().add(page as usize) } != 0 {
++        unsafe { ext::load_snapshot_page(page) };
++    }
++}
++
++#[inline(always)]
++fn touch_range(addr: u32, len: u32) {
++    touch(addr);
++    if len > 1 && addr & 4095 > 4096 - len {
++        touch(addr.wrapping_add(len - 1));
++    }
++}
++
+ #[no_mangle]
+ pub fn allocate_memory(size: u32) -> u32 {
+     unsafe {
+@@ -83,6 +107,7 @@ pub fn in_svga_lfb(addr: u32) -> bool {
+
+ #[no_mangle]
+ pub fn read8(addr: u32) -> i32 {
++    touch_range(addr, 1);
+     if in_mapped_range(addr) {
+         if in_svga_lfb(addr) {
+             unsafe { *vga_mem8.offset((addr - VGA_LFB_ADDRESS) as isize) as i32 }
+@@ -105,6 +130,7 @@ pub fn read8_no_mmap_check(addr: u32) -> i32 { unsafe { *mem8.offset(addr as isi
+
+ #[no_mangle]
+ pub fn read16(addr: u32) -> i32 {
++    touch_range(addr, 2);
+     if in_mapped_range(addr) {
+         if in_svga_lfb(addr) {
+             unsafe {
+@@ -126,6 +152,7 @@ pub fn read16_no_mmap_check(addr: u32) -> i32 {
+
+ #[no_mangle]
+ pub fn read32s(addr: u32) -> i32 {
++    touch_range(addr, 4);
+     if in_mapped_range(addr) {
+         if in_svga_lfb(addr) {
+             unsafe {
+@@ -151,6 +178,7 @@ pub fn read32_no_mmap_check(addr: u32) -> i32 {
+ }
+
+ pub unsafe fn read64s(addr: u32) -> i64 {
++    touch_range(addr, 8);
+     if in_mapped_range(addr) {
+         if in_svga_lfb(addr) {
+             ptr::read_unaligned(vga_mem8.offset((addr - VGA_LFB_ADDRESS) as isize) as *const i64)
+@@ -165,6 +193,7 @@ pub unsafe fn read64s(addr: u32) -> i64 {
+ }
+
+ pub unsafe fn read128(addr: u32) -> reg128 {
++    touch_range(addr, 16);
+     if in_mapped_range(addr) {
+         if in_svga_lfb(addr) {
+             ptr::read_unaligned(vga_mem8.offset((addr - VGA_LFB_ADDRESS) as isize) as *const reg128)
+@@ -187,6 +216,7 @@ pub unsafe fn read128(addr: u32) -> reg128 {
+
+ #[no_mangle]
+ pub unsafe fn write8(addr: u32, value: i32) {
++    touch_range(addr, 1);
+     if in_mapped_range(addr) {
+         mmap_write8(addr, value & 0xFF);
+     }
+@@ -202,6 +232,7 @@ pub unsafe fn write8_no_mmap_or_dirty_check(addr: u32, value: i32) {
+
+ #[no_mangle]
+ pub unsafe fn write16(addr: u32, value: i32) {
++    touch_range(addr, 2);
+     if in_mapped_range(addr) {
+         mmap_write16(addr, value & 0xFFFF);
+     }
+@@ -216,6 +247,7 @@ pub unsafe fn write16_no_mmap_or_dirty_check(addr: u32, value: i32) {
+
+ #[no_mangle]
+ pub unsafe fn write32(addr: u32, value: i32) {
++    touch_range(addr, 4);
+     if in_mapped_range(addr) {
+         mmap_write32(addr, value);
+     }

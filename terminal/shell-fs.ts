@@ -35,14 +35,14 @@ export function cacheKey(sha: string, offset: number, count: number) {
     return `${sha}:${offset}:${count}`;
 }
 
-export function restoreDisk(fs: ShellDisk, bytes: Uint8Array) {
+export function restoreDisk(fs: ShellDisk, bytes: Uint8Array, state?: State) {
     const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(0, true);
     if (!size || size > 32 * 1024 * 1024) throw new Error("Invalid shell filesystem size");
     const data = new Uint8Array(fs.storage.zstd_decompress(size, bytes.subarray(4)));
     if (data.length !== size) throw new Error("Incomplete shell filesystem");
     const end = data.indexOf(10);
     if (end < 0) throw new Error("Incomplete shell filesystem");
-    const [rows, index] = JSON.parse(new TextDecoder().decode(data.subarray(0, end)));
+    const [rows, index, files] = JSON.parse(new TextDecoder().decode(data.subarray(0, end)));
     if (!Array.isArray(rows) || !rows.length || !Array.isArray(index)) throw new Error("Invalid shell filesystem");
     const pages = new Map<string, Uint8Array>();
     let offset = end + 1;
@@ -50,6 +50,14 @@ export function restoreDisk(fs: ShellDisk, bytes: Uint8Array) {
         if (!Number.isSafeInteger(length) || length <= 0) throw new Error("Invalid shell read");
         pages.set(key, data.slice(offset, offset + length));
         offset += length;
+    }
+    if (files) {
+        if (!state || !Array.isArray(files)) throw new Error("Invalid tutorial filesystem");
+        state[2] = files.map(([id, length]: [string, number]) => {
+            if (!Number.isSafeInteger(length) || length < 0) throw new Error("Invalid tutorial file");
+            offset += length;
+            return [id, data.slice(offset - length, offset)];
+        });
     }
     if (offset !== data.length) throw new Error("Incomplete shell reads");
     const read = fs.storage.read.bind(fs.storage);
@@ -60,7 +68,7 @@ export function restoreDisk(fs: ShellDisk, bytes: Uint8Array) {
 
 // Install before restore. Keep requests in the guest's ring until v86 has
 // restored the filesystem. The CPU and console can run independently.
-export function deferInodes(fs: ShellDisk, device: DiskDevice, read: () => Promise<unknown[]>,
+export function deferInodes(fs: ShellDisk, device: DiskDevice, read: (state: State) => Promise<unknown[]>,
     failed: (error: unknown) => void) {
     const restore = fs.set_state.bind(fs);
     fs.set_state = state => {
@@ -69,7 +77,7 @@ export function deferInodes(fs: ShellDisk, device: DiskDevice, read: () => Promi
         const queue = device.virtqueue;
         const available = queue.has_request.bind(queue);
         async function mount() {
-            const rows = await read();
+            const rows = await read(state);
             if (!Array.isArray(rows) || !rows.length) throw new Error("Invalid shell filesystem");
             state[0] = rows;
             restore(state);
