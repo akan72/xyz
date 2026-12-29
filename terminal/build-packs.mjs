@@ -14,7 +14,8 @@ import { vmOptions } from "./vm-options.ts";
 const dir = process.argv[2] ? resolve(process.argv[2]) + "/" : fileURLToPath(new URL("../public/terminal-assets/", import.meta.url));
 const assertParked = (slots, label) => command(
     `(for slot in ${slots}; do test -d "$slot/ready" && read -r pid < "$slot"/session.*/pid && read -rA stat < /proc/$pid/stat && [[ $stat[3] = T ]] || exit 1; done) && printf '%s-%s\\n' ${label} preloaded`,
-    new RegExp(`${label}-preloaded`),
+    // The marker can be printed before the shell is ready for the editor command.
+    new RegExp(`${label}-preloaded.*➜`, "s"),
 );
 
 // The first redraw and then what a visitor is likely to try. A file goes
@@ -102,7 +103,10 @@ const settle = async (until) => {
         const quiet = Date.now() - Math.max(lastLoad, sent);
         if (quiet > 6000 && (!until || until.test(screen()))) return;
     }
-    throw new Error(`Timed out waiting for ${until}. Recent console output: ${JSON.stringify(screen().slice(-500))}`);
+    console.error(`Timed out waiting for ${until}. Recent console output: ${JSON.stringify(screen().slice(-500))}`);
+    // Distinguish a stalled console from failed assertions and timing checks.
+    // No packs have been published yet. The build can replay the same VM once.
+    process.exit(75);
 };
 // robbyrussell's prompt, back at the shell
 const PROMPT = /➜/;
@@ -149,6 +153,7 @@ emulator.add_listener("emulator-loaded", async () => {
     const packs = [];
     for (const pack of PACKS) {
         const start = order.length;
+        console.log(`Replaying ${pack.name}`);
         await pack.run();
         packs.push({ name: pack.name, files: order.slice(start) });
     }

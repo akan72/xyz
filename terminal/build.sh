@@ -71,7 +71,13 @@ node build-state.mjs "$WORK/assets"
 wait "$shell_pid"
 shell_pid=
 node verify-shell.mjs "$WORK/assets"
-node build-packs.mjs "$WORK/assets"
+# A silent guest must pass the entire replay from a fresh restore.
+node build-packs.mjs "$WORK/assets" || {
+    status=$?
+    if (( status != 75 )); then exit "$status"; fi
+    echo "Guest stalled. Replaying the unchanged snapshot once." >&2
+    node build-packs.mjs "$WORK/assets"
+}
 rm -f "$WORK/assets/shell-inodes.json"
 rm -rf "$WORK/assets/flat" "$WORK/assets/fs.json" "$WORK/assets/vmlinuz" "$WORK/assets/shell-files.json"
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fetchBuffer } from "../site/scripts/terminal-assets.ts";
-import { hasWebAssembly, loadTerminalIcons, startupFailureMessage, waitForGuestOutput } from "../site/scripts/terminal-startup.ts";
+import { hasWebAssembly, loadTerminalIcons, startupFailureMessage, waitForGuestOutput, waitForTutorFocus } from "../site/scripts/terminal-startup.ts";
 
 test("a rejected icon font download does not reject terminal startup", async (t) => {
     const savedFontFace = Object.getOwnPropertyDescriptor(globalThis, "FontFace");
@@ -138,4 +138,28 @@ test("an HTTP error is not retried", async (t) => {
         message: "Terminal download failed: 404 for /terminal-assets/missing.bin",
     });
     assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("early phone input reaches Vim once, after tmux zooms the tutorial", () => {
+    const sent: string[] = [];
+    const zoom = waitForTutorFocus(text => sent.push(text));
+    const bytes = (text: string) => new TextEncoder().encode(text);
+    zoom.key("2");
+    assert.equal(zoom.output(bytes("Welcome to the Neovim Tutorial  0:dotfiles*")), false);
+    zoom.key("j");
+    assert.equal(zoom.output(bytes("\x1b[K0:dotfil")), false);
+    assert.deepEqual(sent, []);
+    assert.equal(zoom.output(bytes("es*Z\x1b[K")), true);
+    zoom.key("k");
+    assert.equal(zoom.output(bytes("0:dotfiles*Z")), true);
+    assert.deepEqual(sent, ["2j", "k"]);
+});
+
+test("a layout change discards queued editor input before returning to zsh", () => {
+    const sent: string[] = [];
+    const zoom = waitForTutorFocus(text => sent.push(text));
+    zoom.key(":q!\r");
+    assert.equal(zoom.discard(), true);
+    zoom.key("ls\r");
+    assert.deepEqual(sent, ["ls\r"]);
 });

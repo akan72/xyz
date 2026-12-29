@@ -1,7 +1,7 @@
 import type { Request } from "./vm.worker.ts";
 import { assetError, fetchAsset, loadStartupState, shellEmbedSrc, terminalAssets, versionedAsset } from "./terminal-assets.ts";
 import { terminalReplies, terminalResponseQueue } from "./terminal-replies.ts";
-import { hasWebAssembly, loadTerminalIcons, missingWebAssemblyMessage, startupFailureMessage, waitForGuestOutput } from "./terminal-startup.ts";
+import { hasWebAssembly, loadTerminalIcons, missingWebAssemblyMessage, startupFailureMessage, waitForGuestOutput, waitForTutorFocus } from "./terminal-startup.ts";
 
 const figure = document.querySelector<HTMLElement>(".terminal-figure");
 const preview = figure?.querySelector(".restore");
@@ -12,10 +12,13 @@ if (figure && !hasWebAssembly()) {
     const status = figure.querySelector<HTMLElement>(".status")!;
     const screen = figure.querySelector<HTMLElement>(".screen")!;
     const started = performance.now();
+    let skippedKeys = false;
+    let zoomTimeout: number | undefined;
     const startup = waitForGuestOutput(() => {
         preview?.remove();
         const elapsed = performance.now() - started;
         status.textContent = `Running, started in ${(elapsed / 1000).toFixed(1)} s. It stops when you leave the page.`;
+        if (skippedKeys) status.textContent = "Running. The layout changed while loading. Please retype your input.";
         figure.dataset.startedMs = String(Math.round(elapsed));
         window.parent.postMessage("terminal:ready", "*");
     }, () => {
@@ -33,6 +36,7 @@ if (figure && !hasWebAssembly()) {
     let stopped = false;
     const failed = (error: unknown) => {
         stopped = true;
+        clearTimeout(zoomTimeout);
         preview?.remove();
         window.removeEventListener("keydown", queueKey);
         earlyKeys.length = 0;
@@ -125,6 +129,8 @@ if (figure && !hasWebAssembly()) {
         const send = (text: string) => post({ type: "key", text });
         // Keep escape sequences intact when the virtio receive buffer becomes available.
         const inputQueue = terminalResponseQueue(send, flush => window.setTimeout(flush, 10));
+        let zoom = !shell && term.cols < 80 ? waitForTutorFocus(inputQueue.key) : undefined;
+        const key = (text: string) => (zoom ?? inputQueue).key(text);
         // Ghostty answers DSR (including cursor position) through onData.
         const reply = terminalReplies(colors, inputQueue.reply);
         let writing = false;
@@ -135,13 +141,35 @@ if (figure && !hasWebAssembly()) {
             writing = true;
             term.write(bytes);
             writing = false;
+            if (zoom && !zoom.output(bytes)) {
+                // Keep protocol replies flowing while tmux switches panes.
+                // If the status is missing, show the live terminal and drop
+                // ambiguous input instead of keeping the session locked.
+                zoomTimeout ??= window.setTimeout(() => {
+                    skippedKeys = zoom?.discard() ?? false;
+                    zoom = undefined;
+                    startup.output(bytes);
+                }, 5000);
+                return;
+            }
+            if (zoom) {
+                clearTimeout(zoomTimeout);
+                zoom = undefined;
+            }
             startup.output(bytes);
         };
         term.onData((text) => {
             if (writing) inputQueue.reply(text);
-            else inputQueue.key(text);
+            else key(text);
         });
-        term.onResize(({ cols, rows }) => post({ type: "resize", cols, rows }));
+        term.onResize(({ cols, rows }) => {
+            if (zoom && cols >= 80) {
+                clearTimeout(zoomTimeout);
+                skippedKeys = zoom.discard();
+                zoom = undefined;
+            }
+            post({ type: "resize", cols, rows });
+        });
 
         // ghostty-web tracks mouse and focus-event modes in VT state but does not
         // emit their sequences; forward them when active so tmux mouse/focus work.
@@ -158,18 +186,18 @@ if (figure && !hasWebAssembly()) {
         screen.addEventListener("mousedown", (event) => {
             if (event.shiftKey || !term.hasMouseTracking()) return;
             const pos = cell(event);
-            if (pos) inputQueue.key(`\x1b[<${mouseButton(event)};${pos.col};${pos.row}M`);
+            if (pos) key(`\x1b[<${mouseButton(event)};${pos.col};${pos.row}M`);
         });
         screen.addEventListener("mouseup", (event) => {
             if (event.shiftKey || !term.hasMouseTracking()) return;
             const pos = cell(event);
-            if (pos) inputQueue.key(`\x1b[<${mouseButton(event)};${pos.col};${pos.row}m`);
+            if (pos) key(`\x1b[<${mouseButton(event)};${pos.col};${pos.row}m`);
         });
         screen.addEventListener("focus", () => {
-            if (term.hasFocusEvents()) inputQueue.key("\x1b[I");
+            if (term.hasFocusEvents()) key("\x1b[I");
         });
         screen.addEventListener("blur", () => {
-            if (term.hasFocusEvents()) inputQueue.key("\x1b[O");
+            if (term.hasFocusEvents()) key("\x1b[O");
         });
 
         // Restoring a running program skips its terminal-mode negotiation.
